@@ -99,6 +99,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -138,6 +139,11 @@ private const val OPEN_SETTLE_DELAY_MS = 150L
 private val TICKER_END_INSET = 38.dp
 private val TICKER_START_GAP = 6.dp
 private val TICKER_EDGE_FADE = 18.dp
+
+// The dock is 252 dp wide, the + button 72 dp, with 12 dp between them and 16 dp at each edge.
+// A screen narrower than this puts the + button above the dock's right end instead.
+private val SIDE_BY_SIDE_MIN_WIDTH = 372.dp
+private val FAB_SPACE = 72.dp
 
 // LIVING FLOW: Live reactive, responsive fluid spring physics
 private fun <T> fluidSpringSpec() = spring<T>(
@@ -437,6 +443,11 @@ fun ClockApp(
             val landscape = config.screenWidthDp > config.screenHeightDp || config.screenWidthDp >= 600
             val railWidth = DOCK_HEIGHT + 16.dp
 
+            // The window's width in the app's own (scaled) dp: the dock and the + button need
+            // 372 of them side by side. Below that, the + button goes above the dock.
+            val designWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+            val narrow = !landscape && designWidth < SIDE_BY_SIDE_MIN_WIDTH
+
             val topClipOffset = (padding.calculateTopPadding() - 6.dp).coerceAtLeast(0.dp)
             val innerTopPadding = 6.dp
 
@@ -445,10 +456,11 @@ fun ClockApp(
             } else {
                 padding.calculateBottomPadding() + dockHeight + DOCK_CLEARANCE + 12.dp
             }
-            val underDockAndFab = if (landscape) {
-                padding.calculateBottomPadding() + 100.dp
-            } else {
-                underDock
+            val underDockAndFab = when {
+                landscape -> padding.calculateBottomPadding() + 100.dp
+                // The + button sits above the dock, so lists need room for it as well.
+                narrow -> underDock + FAB_SPACE + 12.dp
+                else -> underDock
             }
 
             val body = PaddingValues(
@@ -711,52 +723,71 @@ fun ClockApp(
                                     },
                                 )
 
-                                // Living Flow droplet expansion without curtain clipping
-                                AnimatedVisibility(
-                                    visible = fabVisible,
-                                    enter = expandHorizontally(
-                                        animationSpec = spring(
-                                            dampingRatio = 0.78f,
-                                            stiffness = 340f
+                                // Living Flow droplet expansion without curtain clipping. On a very
+                                // narrow screen there is no room beside the dock, so it is not
+                                // drawn here: the + button floats above the dock instead.
+                                if (!narrow) {
+                                    AnimatedVisibility(
+                                        visible = fabVisible,
+                                        enter = expandHorizontally(
+                                            animationSpec = spring(
+                                                dampingRatio = 0.78f,
+                                                stiffness = 340f
+                                            ),
+                                            expandFrom = Alignment.Start,
+                                            clip = false
+                                        ) + scaleIn(
+                                            initialScale = 0.25f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.74f,
+                                                stiffness = 360f
+                                            )
+                                        ) + fadeIn(
+                                            animationSpec = tween(200, easing = FastOutSlowInEasing)
                                         ),
-                                        expandFrom = Alignment.Start,
-                                        clip = false
-                                    ) + scaleIn(
-                                        initialScale = 0.25f,
-                                        animationSpec = spring(
-                                            dampingRatio = 0.74f,
-                                            stiffness = 360f
+                                        exit = shrinkHorizontally(
+                                            animationSpec = spring(
+                                                dampingRatio = 0.86f,
+                                                stiffness = 380f
+                                            ),
+                                            shrinkTowards = Alignment.Start,
+                                            clip = false
+                                        ) + scaleOut(
+                                            targetScale = 0.25f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.86f,
+                                                stiffness = 380f
+                                            )
+                                        ) + fadeOut(
+                                            animationSpec = tween(180, easing = FastOutSlowInEasing)
                                         )
-                                    ) + fadeIn(
-                                        animationSpec = tween(200, easing = FastOutSlowInEasing)
-                                    ),
-                                    exit = shrinkHorizontally(
-                                        animationSpec = spring(
-                                            dampingRatio = 0.86f,
-                                            stiffness = 380f
-                                        ),
-                                        shrinkTowards = Alignment.Start,
-                                        clip = false
-                                    ) + scaleOut(
-                                        targetScale = 0.25f,
-                                        animationSpec = spring(
-                                            dampingRatio = 0.86f,
-                                            stiffness = 380f
-                                        )
-                                    ) + fadeOut(
-                                        animationSpec = tween(180, easing = FastOutSlowInEasing)
-                                    )
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        FloatingAddButton(
-                                            visible = fabVisible,
-                                            label = fabLabel,
-                                            onClick = onFabClick
-                                        )
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            FloatingAddButton(
+                                                visible = fabVisible,
+                                                label = fabLabel,
+                                                onClick = onFabClick
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+
+                        if (narrow) {
+                            FloatingAddButton(
+                                visible = fabVisible,
+                                label = fabLabel,
+                                onClick = onFabClick,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(
+                                        end = 16.dp,
+                                        bottom = padding.calculateBottomPadding() +
+                                            dockHeight + DOCK_CLEARANCE + 12.dp,
+                                    ),
+                            )
                         }
                     }
                 }
