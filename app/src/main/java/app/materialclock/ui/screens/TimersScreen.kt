@@ -3,9 +3,16 @@ package app.materialclock.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,7 +23,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -65,19 +75,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -89,18 +109,26 @@ import app.materialclock.ui.theme.ClockFace
 import app.materialclock.ui.theme.Numerals
 import java.time.Duration
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val RING_SIZE_DP = 300
 
-// Matches Stopwatch button vertical height ("width" in 170851.jpg)
+// Height of the Pause and +10s buttons (not the Start and Cancel pills).
 private val BUTTON_VERTICAL_HEIGHT = 64.dp
+
+// Start and Cancel are the very same pill the stopwatch's Start uses: 64 dp tall, and as wide as
+// its text and icon plus 48 dp on each side.
+private val PILL_HEIGHT = 64.dp
+private val PILL_PADDING_H = 48.dp
 
 // Living Flow - Fluid Motion spring bounce matching StopwatchScreen
 private val TimerJellySpring = spring<Float>(
     dampingRatio = 0.44f,
     stiffness = 520f
 )
+
+private const val PRESET_HINT = "Long press a preset to edit it !"
 
 private val EXCLUDED_PRESET_NAMES = setOf("study", "sport", "sports", "sleep")
 
@@ -146,13 +174,13 @@ fun TimersScreen(
                 easing = FastOutSlowInEasing
             )
 
-            if (forward) {
+            (if (forward) {
                 (slideInVertically(slideSpec) { it / 6 } + fadeIn(fadeSpec)) togetherWith
                     (slideOutVertically(slideSpec) { -it / 6 } + fadeOut(fadeSpec))
             } else {
                 (slideInVertically(slideSpec) { -it / 6 } + fadeIn(fadeSpec)) togetherWith
                     (slideOutVertically(slideSpec) { it / 6 } + fadeOut(fadeSpec))
-            } using SizeTransform(clip = false)
+            }) using SizeTransform(clip = false)
         },
         label = "timer-living-flow-state",
         modifier = modifier.fillMaxSize(),
@@ -185,6 +213,133 @@ fun TimersScreen(
                 presets = displayPresets,
                 contentPadding = contentPadding,
             )
+        }
+    }
+}
+
+/* ── Jelly press (the same bounce, haptic and breathing the stopwatch buttons have) ──────────── */
+
+@Composable
+private fun JellyAction(
+    onClick: () -> Unit,
+    hapticType: HapticFeedbackType = HapticFeedbackType.TextHandleMove,
+    pulseActive: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable (onTriggeredClick: () -> Unit) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    var isPressed by remember { mutableStateOf(false) }
+
+    val infinite = rememberInfiniteTransition(label = "timerControlPulse")
+    val rawPulse by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.022f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "timerControlPulseScale"
+    )
+
+    val targetScale = when {
+        isPressed -> 0.88f
+        pulseActive -> rawPulse
+        else -> 1f
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = TimerJellySpring,
+        label = "timerJellyScale"
+    )
+
+    Box(
+        modifier = modifier
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    isPressed = true
+                    waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                    isPressed = false
+                }
+            }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+    ) {
+        content {
+            haptic.performHapticFeedback(hapticType)
+            onClick()
+        }
+    }
+}
+
+/* ── The hint under the presets: a line that keeps gliding, like the live headline ─────────────── */
+
+@Composable
+private fun PresetHintTicker(text: String, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.titleSmall
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+    val velocityPxPerSec = with(density) { 36.dp.toPx() }
+    val gapPx = with(density) { 56.dp.toPx() }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val fade = (28.dp.toPx() / size.width).coerceIn(0f, 0.5f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        fade to Color.Black,
+                        1f - fade to Color.Black,
+                        1f to Color.Transparent
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    ) {
+        var textWidthPx by remember(text) { mutableStateOf(0f) }
+        val phase = remember(text) { Animatable(0f) }
+
+        LaunchedEffect(text, textWidthPx) {
+            if (textWidthPx <= 0f) return@LaunchedEffect
+            val durationMs = (((textWidthPx + gapPx) / velocityPxPerSec) * 1000f)
+                .toInt()
+                .coerceAtLeast(2000)
+            while (isActive) {
+                phase.snapTo(0f)
+                phase.animateTo(1f, tween(durationMillis = durationMs, easing = LinearEasing))
+            }
+        }
+
+        SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { constraints ->
+            // Several copies, one after the other, so the line never has a gap in it.
+            val copies = (0 until 5).map { k ->
+                subcompose("hint$k") {
+                    Text(
+                        text = text,
+                        style = style,
+                        color = color,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }.first().measure(Constraints())
+            }
+            val first = copies.first()
+            if (textWidthPx != first.width.toFloat()) textWidthPx = first.width.toFloat()
+            val cycle = first.width + gapPx
+
+            layout(constraints.maxWidth, first.height) {
+                val shift = -phase.value * cycle
+                copies.forEachIndexed { k, placeable ->
+                    placeable.placeRelative((shift + k * cycle).toInt(), 0)
+                }
+            }
         }
     }
 }
@@ -364,41 +519,58 @@ private fun SetTimer(
 
             Spacer(Modifier.height(14.dp))
 
-            Text(
-                text = "Long press a preset to edit it",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+            PresetHintTicker(
+                text = PRESET_HINT,
+                modifier = Modifier.padding(horizontal = if (compactPresets) 12.dp else 24.dp)
             )
         }
 
         val startBlock: @Composable () -> Unit = {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val halfLength = ((maxWidth - 12.dp) / 2f).coerceAtLeast(120.dp)
-                Box(
-                    modifier = Modifier
-                        .width(halfLength)
-                        .align(Alignment.Center),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AnimatedStartButton(
-                        armed = armed && !isStarting,
-                        onClick = {
-                            if (isStarting) return@AnimatedStartButton
-                            isStarting = true
-                            scope.launch {
-                                repeat(6) { onBackspace() }
-                                val digits = "%02d%02d%02d".format(hours, mins, secs)
-                                digits.forEach { onDigit(it) }
-                                onStart()
-                                delay(600)
-                                isStarting = false
-                            }
+            val containerColor by animateColorAsState(
+                targetValue = if (armed && !isStarting) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                },
+                animationSpec = spring(dampingRatio = 0.7f, stiffness = 220f),
+                label = "startContainer"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (armed && !isStarting) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = spring(dampingRatio = 0.7f, stiffness = 220f),
+                label = "startContent"
+            )
+
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                JellyAction(
+                    onClick = {
+                        if (!armed || isStarting) return@JellyAction
+                        isStarting = true
+                        scope.launch {
+                            repeat(6) { onBackspace() }
+                            val digits = "%02d%02d%02d".format(hours, mins, secs)
+                            digits.forEach { onDigit(it) }
+                            onStart()
+                            delay(600)
+                            isStarting = false
                         }
+                    },
+                    hapticType = HapticFeedbackType.LongPress,
+                ) { triggeredClick ->
+                    WidePill(
+                        text = "Start",
+                        icon = Icons.Rounded.PlayArrow,
+                        onClick = triggeredClick,
+                        container = containerColor,
+                        content = contentColor,
+                        height = PILL_HEIGHT,
+                        compact = true,
+                        fillWidth = false,
+                        contentPaddingH = PILL_PADDING_H,
                     )
                 }
             }
@@ -628,7 +800,7 @@ private fun PresetChip(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier
             .width(chipWidth)
-            .heightIn(min = if (compact) 48.dp else 56.dp)
+            .heightIn(min = if (compact) 50.dp else 58.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -645,9 +817,10 @@ private fun PresetChip(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            // A little larger than before, so the name and the length are easier to read.
             Text(
                 text = preset.name,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 softWrap = false,
@@ -659,7 +832,7 @@ private fun PresetChip(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = timeLabel,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
@@ -667,72 +840,6 @@ private fun PresetChip(
                     iterations = Int.MAX_VALUE,
                     velocity = 30.dp
                 )
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnimatedStartButton(armed: Boolean, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && armed) 0.88f else 1f,
-        animationSpec = TimerJellySpring,
-        label = "startScale"
-    )
-
-    val containerColor by animateColorAsState(
-        targetValue = if (armed) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 220f),
-        label = "startContainer"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (armed) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 220f),
-        label = "startContent"
-    )
-
-    Surface(
-        onClick = onClick,
-        enabled = armed,
-        interactionSource = interactionSource,
-        shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .requiredHeight(BUTTON_VERTICAL_HEIGHT)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Start",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                softWrap = false
             )
         }
     }
@@ -872,46 +979,56 @@ private fun RunningTimer(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(Modifier.weight(1f)) {
-                    PauseResumeButton(running = running, onClick = onPauseResume)
+                    JellyAction(
+                        onClick = onPauseResume,
+                        hapticType = HapticFeedbackType.LongPress,
+                        pulseActive = running,
+                    ) { triggeredClick ->
+                        PauseResumeButton(running = running, onClick = triggeredClick)
+                    }
                 }
                 Box(Modifier.weight(1f)) {
-                    RunningActionPillButton(
-                        text = "+10s",
-                        icon = Icons.Rounded.Add,
+                    JellyAction(
                         onClick = onAddTen,
-                        container = MaterialTheme.colorScheme.secondaryContainer,
-                        content = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
+                        hapticType = HapticFeedbackType.TextHandleMove,
+                    ) { triggeredClick ->
+                        RunningActionPillButton(
+                            text = "+10s",
+                            icon = Icons.Rounded.Add,
+                            onClick = triggeredClick,
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(12.dp))
 
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                val halfLength = ((maxWidth - 12.dp) / 2f).coerceAtLeast(120.dp)
-                Box(
-                    modifier = Modifier
-                        .width(halfLength)
-                        .align(Alignment.Center),
-                    contentAlignment = Alignment.Center
-                ) {
-                    RunningActionPillButton(
+            // Cancel is the very same pill as Start: same height, same width, same shape.
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                JellyAction(
+                    onClick = {
+                        if (isCanceling) return@JellyAction
+                        isCanceling = true
+                        scope.launch {
+                            onCancel()
+                            delay(500)
+                            isCanceling = false
+                        }
+                    },
+                    hapticType = HapticFeedbackType.LongPress,
+                ) { triggeredClick ->
+                    WidePill(
                         text = "Cancel",
                         icon = Icons.Rounded.Close,
-                        onClick = {
-                            if (isCanceling) return@RunningActionPillButton
-                            isCanceling = true
-                            scope.launch {
-                                onCancel()
-                                delay(500)
-                                isCanceling = false
-                            }
-                        },
+                        onClick = triggeredClick,
                         container = MaterialTheme.colorScheme.surfaceContainer,
                         content = MaterialTheme.colorScheme.onSurfaceVariant,
+                        height = PILL_HEIGHT,
+                        compact = true,
+                        fillWidth = false,
+                        contentPaddingH = PILL_PADDING_H,
                     )
                 }
             }
@@ -975,14 +1092,6 @@ private fun RunningTimer(
 
 @Composable
 private fun PauseResumeButton(running: Boolean, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.88f else 1f,
-        animationSpec = TimerJellySpring,
-        label = "pauseResumeScale"
-    )
     val containerColor by animateColorAsState(
         targetValue = if (running) {
             MaterialTheme.colorScheme.errorContainer
@@ -1004,17 +1113,12 @@ private fun PauseResumeButton(running: Boolean, onClick: () -> Unit) {
 
     Surface(
         onClick = onClick,
-        interactionSource = interactionSource,
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
         modifier = Modifier
             .fillMaxWidth()
             .requiredHeight(BUTTON_VERTICAL_HEIGHT)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
     ) {
         AnimatedContent(
             targetState = running,
@@ -1061,28 +1165,14 @@ private fun RunningActionPillButton(
     container: Color,
     content: Color
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.88f else 1f,
-        animationSpec = TimerJellySpring,
-        label = "pillButtonScale"
-    )
-
     Surface(
         onClick = onClick,
-        interactionSource = interactionSource,
         shape = CircleShape,
         color = container,
         contentColor = content,
         modifier = Modifier
             .fillMaxWidth()
             .requiredHeight(BUTTON_VERTICAL_HEIGHT)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .clearAndSetSemantics { contentDescription = "$text button" }
     ) {
         Row(
