@@ -54,11 +54,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.drawText
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -396,7 +396,7 @@ private fun CityDial(
             val h = measuredCityText.size.height + 5.dp.toPx()
             val flip = if (angle.mod(360f) in 90f..270f) 180f else 0f
 
-            androidx.compose.ui.graphics.drawscope.rotate(degrees = angle + flip, pivot = tip) {
+            rotate(degrees = angle + flip, pivot = tip) {
                 drawRoundRect(
                     color = accent,
                     topLeft = androidx.compose.ui.geometry.Offset(tip.x - w / 2f, tip.y - h / 2f),
