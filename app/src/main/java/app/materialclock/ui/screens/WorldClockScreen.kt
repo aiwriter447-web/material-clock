@@ -3,9 +3,7 @@ package app.materialclock.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,13 +11,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.LightMode
@@ -51,7 +44,6 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,18 +54,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.materialclock.core.WorldCity
@@ -85,11 +70,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
-private const val ROW_HEIGHT_DP = 104 
+private const val ROW_HEIGHT_DP = 104
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,9 +92,9 @@ fun WorldClockScreen(
         HourFormat.H12 -> false
         HourFormat.H24 -> true
     }
-    
+
     val measurer = rememberTextMeasurer()
-    
+
     var selectedCities by remember { mutableStateOf(emptySet<ZoneId>()) }
     val inSelectionMode = selectedCities.isNotEmpty()
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
@@ -145,11 +127,17 @@ fun WorldClockScreen(
         )
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+
+        val homeLongitude = remember(home) {
+            home.rules.getOffset(Instant.now()).totalSeconds / 3600f * 15f
+        }
+        WorldMapBackground(homeLongitude = homeLongitude, modifier = Modifier.fillMaxSize())
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(8.dp), 
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "main-clock", contentType = "header") {
                 Crossfade(
@@ -180,11 +168,11 @@ fun WorldClockScreen(
                     }
                 }
             }
-            
+
             items(cities, key = { it.zone.id }, contentType = { "city" }) { city ->
                 val isSelected = city.zone in selectedCities
-                
-                CityRow(
+
+                CityCard(
                     city = city,
                     home = home,
                     nowUtcMillis = nowUtcMillis,
@@ -207,7 +195,7 @@ fun WorldClockScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 20.dp) 
+                .padding(bottom = 20.dp)
         ) {
             val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
             Row(
@@ -265,7 +253,7 @@ private fun HomeDigitalClock(
 ) {
     val instant = Instant.ofEpochMilli(nowUtcMillis)
     val local = instant.atZone(home)
-    
+
     val hour = if (use24h) local.hour else ((local.hour % 12).takeIf { it != 0 } ?: 12)
     val meridiem = if (local.hour < 12) "AM" else "PM"
     val ink = MaterialTheme.colorScheme.onSurface
@@ -296,9 +284,9 @@ private fun HomeDigitalClock(
             Text(
                 text = timeText,
                 style = MaterialTheme.typography.displayMedium.copy(
-                    fontSize = timeFontSize, 
-                    fontWeight = FontWeight.Medium, 
-                    letterSpacing = 1.sp, 
+                    fontSize = timeFontSize,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.sp,
                     fontFeatureSettings = "tnum"
                 ),
                 color = ink,
@@ -310,38 +298,38 @@ private fun HomeDigitalClock(
                 Text(
                     text = meridiem,
                     style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = amPmFontSize, 
-                        fontWeight = FontWeight.Bold, 
+                        fontSize = amPmFontSize,
+                        fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     ),
                     color = ink,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.padding(bottom = amPmBottomPadding) 
+                    modifier = Modifier.padding(bottom = amPmBottomPadding)
                 )
             }
         }
-        
+
         Spacer(Modifier.height(16.dp))
-        
-        val formatter = remember(home) { 
-            DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy").withZone(home) 
+
+        val formatter = remember(home) {
+            DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy").withZone(home)
         }
-        
+
         Text(
-            text = formatter.format(instant), 
-            style = MaterialTheme.typography.titleMedium, 
+            text = formatter.format(instant),
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Bold 
+            fontWeight = FontWeight.Bold
         )
     }
 }
 
 @Composable
 private fun CityDial(
-    cities: List<WorldCity>, 
-    nowUtcMillis: Long, 
-    measurer: TextMeasurer, 
+    cities: List<WorldCity>,
+    nowUtcMillis: Long,
+    measurer: TextMeasurer,
     modifier: Modifier = Modifier
 ) {
     val face = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -362,23 +350,23 @@ private fun CityDial(
 
     Canvas(modifier) {
         val radius = size.minDimension / 2f
-        val centerPoint = Offset(size.width / 2f, size.height / 2f)
-        
+        val centerPoint = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+
         drawCircle(face, radius = radius, center = centerPoint)
-        
+
         for (i in 0 until 12) {
-            val angle = (i / 12f) * 2f * PI.toFloat() - PI.toFloat() / 2f
-            val position = Offset(
-                x = centerPoint.x + cos(angle) * (radius - 44.dp.toPx()), 
-                y = centerPoint.y + sin(angle) * (radius - 44.dp.toPx())
+            val angle = (i / 12f) * 2f * kotlin.math.PI.toFloat() - kotlin.math.PI.toFloat() / 2f
+            val position = androidx.compose.ui.geometry.Offset(
+                x = centerPoint.x + kotlin.math.cos(angle) * (radius - 44.dp.toPx()),
+                y = centerPoint.y + kotlin.math.sin(angle) * (radius - 44.dp.toPx())
             )
-            
+
             val measuredText = hourLabels[i]
             if (measuredText != null) {
                 drawText(
-                    textLayoutResult = measuredText, 
-                    topLeft = Offset(
-                        x = position.x - measuredText.size.width / 2f, 
+                    textLayoutResult = measuredText,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        x = position.x - measuredText.size.width / 2f,
                         y = position.y - measuredText.size.height / 2f
                     )
                 )
@@ -386,224 +374,39 @@ private fun CityDial(
                 drawCircle(accent.copy(alpha = 0.45f), radius = 3.5.dp.toPx(), center = position)
             }
         }
-        
+
         cities.forEach { city ->
             val local = city.timeAt(nowUtcMillis)
             val hours12 = (local.hour % 12) + local.minute / 60f
             val angle = hours12 / 12f * 360f - 90f
-            val rad = angle * PI.toFloat() / 180f
+            val rad = angle * kotlin.math.PI.toFloat() / 180f
             val lineLength = radius - 62.dp.toPx()
-            val tip = Offset(
-                x = centerPoint.x + cos(rad) * lineLength, 
-                y = centerPoint.y + sin(rad) * lineLength
+            val tip = androidx.compose.ui.geometry.Offset(
+                x = centerPoint.x + kotlin.math.cos(rad) * lineLength,
+                y = centerPoint.y + kotlin.math.sin(rad) * lineLength
             )
-            
+
             drawLine(accent, start = centerPoint, end = tip, strokeWidth = 2.dp.toPx())
-            
+
             val measuredCityText = measurer.measure(city.city, pillStyle)
             val padH = 7.dp.toPx()
             val w = measuredCityText.size.width + padH * 2
             val h = measuredCityText.size.height + 5.dp.toPx()
             val flip = if (angle.mod(360f) in 90f..270f) 180f else 0f
-            
-            rotate(degrees = angle + flip, pivot = tip) {
+
+            androidx.compose.ui.graphics.drawscope.rotate(degrees = angle + flip, pivot = tip) {
                 drawRoundRect(
-                    color = accent, 
-                    topLeft = Offset(tip.x - w / 2f, tip.y - h / 2f), 
-                    size = Size(w, h), 
-                    cornerRadius = CornerRadius(h / 2f)
+                    color = accent,
+                    topLeft = androidx.compose.ui.geometry.Offset(tip.x - w / 2f, tip.y - h / 2f),
+                    size = androidx.compose.ui.geometry.Size(w, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f)
                 )
                 drawText(
-                    textLayoutResult = measuredCityText, 
-                    topLeft = Offset(tip.x - measuredCityText.size.width / 2f, tip.y - measuredCityText.size.height / 2f)
+                    textLayoutResult = measuredCityText,
+                    topLeft = androidx.compose.ui.geometry.Offset(tip.x - measuredCityText.size.width / 2f, tip.y - measuredCityText.size.height / 2f)
                 )
             }
         }
         drawCircle(accent, radius = 7.dp.toPx(), center = centerPoint)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CityRow(
-    city: WorldCity,
-    home: ZoneId,
-    nowUtcMillis: Long,
-    use24h: Boolean,
-    showSeconds: Boolean,
-    isSelected: Boolean,
-    inSelectionMode: Boolean,
-    onToggleSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val local = city.timeAt(nowUtcMillis)
-    val night = city.isNight(nowUtcMillis)
-    
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    // Tactile press-scale animation
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessHigh),
-        label = "cityRowScale"
-    )
-
-    // Smooth color state transitions
-    val targetContainer = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
-    val targetContent = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface 
-    val targetTimeColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
-
-    val containerColor by animateColorAsState(targetContainer, spring(stiffness = Spring.StiffnessMediumLow), label = "containerColor")
-    val contentColor by animateColorAsState(targetContent, spring(stiffness = Spring.StiffnessMediumLow), label = "contentColor")
-    val timeTextColor by animateColorAsState(targetTimeColor, spring(stiffness = Spring.StiffnessMediumLow), label = "timeTextColor")
-
-    val targetBadgeBg = if (isSelected) MaterialTheme.colorScheme.primary else if (night) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.secondaryContainer
-    val targetBadgeTint = if (isSelected) MaterialTheme.colorScheme.onPrimary else if (night) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer
-
-    val badgeBg by animateColorAsState(targetBadgeBg, spring(stiffness = Spring.StiffnessMediumLow), label = "badgeBg")
-    val badgeTint by animateColorAsState(targetBadgeTint, spring(stiffness = Spring.StiffnessMediumLow), label = "badgeTint")
-
-    val timeOnly = buildString {
-        if (use24h) {
-            append(String.format(Locale.getDefault(), "%02d:%02d", local.hour, local.minute))
-        } else {
-            val h = (local.hour % 12).takeIf { it != 0 } ?: 12
-            append(String.format(Locale.getDefault(), "%02d:%02d", h, local.minute))
-        }
-        if (showSeconds) {
-            append(String.format(Locale.getDefault(), ":%02d", local.second))
-        }
-    }
-    
-    val amPmString = if (!use24h) (if (local.hour < 12) "am" else "pm") else ""
-
-    val inst = Instant.ofEpochMilli(nowUtcMillis)
-    val diffSeconds = city.zone.rules.getOffset(inst).totalSeconds - home.rules.getOffset(inst).totalSeconds
-    val diffString = if (diffSeconds == 0) {
-        "Local Time Zone"
-    } else {
-        val totalMins = kotlin.math.abs(diffSeconds) / 60
-        val h = totalMins / 60
-        val m = totalMins % 60
-        val dir = if (diffSeconds > 0) "Ahead" else "Behind"
-        val hStr = if (h > 0) "$h hours " else ""
-        val mStr = if (m > 0) "$m Minutes " else ""
-        "${hStr}${mStr}$dir"
-    }
-
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(percent = 50), 
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(ROW_HEIGHT_DP.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = { if (inSelectionMode) onToggleSelect() },
-                onLongClick = { onToggleSelect() }
-            )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                color = badgeBg,
-                shape = CircleShape,
-                modifier = Modifier.size(52.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (night) Icons.Outlined.Bedtime else Icons.Outlined.LightMode,
-                        contentDescription = if (night) "night" else "daytime",
-                        tint = badgeTint,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            }
-            
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 16.dp, end = 8.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = city.city,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (city.pinnedAt != null) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = "Pinned",
-                            tint = if (isSelected) contentColor else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = "${city.country.ifBlank { city.region }} |",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isSelected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "$diffString |",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isSelected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, 
-                    modifier = Modifier.basicMarquee() 
-                )
-                Text(
-                    text = "${city.utcCode(nowUtcMillis)} |",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = if (isSelected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = timeOnly,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold, 
-                        fontFeatureSettings = "tnum"
-                    ), 
-                    color = timeTextColor,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                if (amPmString.isNotEmpty()) {
-                    Text(
-                        text = amPmString,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = timeTextColor,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-        }
     }
 }
