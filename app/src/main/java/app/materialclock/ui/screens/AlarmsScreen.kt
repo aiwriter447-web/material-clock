@@ -476,6 +476,7 @@ private val GROUP_SECTION_PADDING_H = 2.dp
 private val GROUP_CARD_GAP = 12.dp
 private val GROUP_CARD_PADDING_H = 14.dp
 private val GROUP_CARD_PADDING_V = 12.dp
+private val GROUP_CARD_CORNER = 100.dp
 
 @Composable
 private fun GroupCardsSection(
@@ -624,7 +625,7 @@ private fun GroupCard(
 
     Surface(
         color = container,
-        shape = CircleShape,
+        shape = RoundedCornerShape(GROUP_CARD_CORNER),
         border = BorderStroke(1.dp, pillBorderColor),
         modifier = modifier
             .graphicsLayer {
@@ -759,9 +760,9 @@ private fun GroupCount(
     }
 }
 
-private val ROW_HORIZONTAL_PADDING = 20.dp
+private val ROW_HORIZONTAL_PADDING = 24.dp
 private val ROW_VERTICAL_PADDING = 16.dp
-private val ROW_CORNER_RADIUS = 28.dp
+private val ROW_CORNER_RADIUS = 48.dp
 private val ROW_LABEL_TO_TIME = 6.dp
 
 @OptIn(ExperimentalFoundationApi::class)
