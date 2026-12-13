@@ -31,6 +31,7 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +55,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 // --- 100% UNTOUCHED ICONS (Shape guaranteed) ---
@@ -403,19 +406,16 @@ private val StopwatchOutlinedCustom: ImageVector
     }
 private var _stopwatchOutlinedCustom: ImageVector? = null
 
-// Adaptive opacity surface for Dock Bar without border
+// Solid Dock Bar surface without border or transparency
 @Composable
 fun Modifier.dockFrostedGlass(
     hazeState: Any? = null,
     shape: Shape = CircleShape,
 ): Modifier {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
-        alpha = if (isDark) 0.92f else 0.94f
-    )
+    val solidContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 1f)
     return this
         .clip(shape)
-        .background(containerColor)
+        .background(solidContainerColor)
 }
 
 // Adaptive opacity surface for Title Pill without system blur or shadow
@@ -453,8 +453,8 @@ fun ClockDock(
         modifier = modifier,
         contentAlignment = if (vertical) Alignment.Center else Alignment.BottomCenter,
     ) {
-        val itemH = if (vertical) ((maxHeight - 16.dp) / destinations.size).coerceIn(44.dp, 76.dp) else 56.dp
-        val itemW = 56.dp
+        val itemH = if (vertical) ((maxHeight - 16.dp) / destinations.size).coerceIn(50.dp, 80.dp) else 60.dp
+        val itemW = 74.dp
 
         val buttonBounds = remember { mutableStateMapOf<Int, Rect>() }
         val targetRect = buttonBounds[selectedIndex]
@@ -482,7 +482,16 @@ fun ClockDock(
             animationSpec = dockFluidSpring(),
             label = "pillHeight",
         )
-        val pillColor = MaterialTheme.colorScheme.primary
+
+        // Translucent theme-tinted pill behind the selected tab
+        val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        val pillColor by animateColorAsState(
+            targetValue = MaterialTheme.colorScheme.primary.copy(
+                alpha = if (isDark) 0.24f else 0.16f
+            ),
+            animationSpec = tween(durationMillis = 200, easing = LinearOutSlowInEasing),
+            label = "selectedPillTint"
+        )
 
         Surface(
             shape = CircleShape,
@@ -540,7 +549,7 @@ fun ClockDock(
 
                     val contentColor by animateColorAsState(
                         targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         },
@@ -576,36 +585,53 @@ fun ClockDock(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        val activeIcon = remember(destination) {
-                            when (destination) {
-                                Tab.ALARMS -> AlarmFilledCustom
-                                Tab.WORLD -> WorldFilledCustom
-                                Tab.TIMERS -> TimerFilledCustom
-                                Tab.STOPWATCH -> StopwatchFilledCustom
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        ) {
+                            val activeIcon = remember(destination) {
+                                when (destination) {
+                                    Tab.ALARMS -> AlarmFilledCustom
+                                    Tab.WORLD -> WorldFilledCustom
+                                    Tab.TIMERS -> TimerFilledCustom
+                                    Tab.STOPWATCH -> StopwatchFilledCustom
+                                }
                             }
-                        }
 
-                        val inactiveIcon = remember(destination) {
-                            when (destination) {
-                                Tab.ALARMS -> AlarmOutlinedCustom
-                                Tab.WORLD -> WorldOutlinedCustom
-                                Tab.TIMERS -> TimerOutlinedCustom
-                                Tab.STOPWATCH -> StopwatchOutlinedCustom
+                            val inactiveIcon = remember(destination) {
+                                when (destination) {
+                                    Tab.ALARMS -> AlarmOutlinedCustom
+                                    Tab.WORLD -> WorldOutlinedCustom
+                                    Tab.TIMERS -> TimerOutlinedCustom
+                                    Tab.STOPWATCH -> StopwatchOutlinedCustom
+                                }
                             }
+
+                            val icon = if (isSelected) activeIcon else inactiveIcon
+
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = destination.label,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer {
+                                        rotationZ = iconRotation.value
+                                    },
+                                tint = contentColor
+                            )
+
+                            Text(
+                                text = destination.label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = contentColor
+                            )
                         }
-
-                        val icon = if (isSelected) activeIcon else inactiveIcon
-
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = destination.label,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .graphicsLayer {
-                                    rotationZ = iconRotation.value
-                                },
-                            tint = contentColor
-                        )
                     }
                 }
             }
@@ -614,7 +640,7 @@ fun ClockDock(
                 Column(
                     modifier = Modifier
                         .padding(8.dp)
-                        .width(56.dp)
+                        .width(74.dp)
                         .drawBehind {
                             if (pillAnimatedHeight > 0f) {
                                 drawRoundRect(
@@ -634,7 +660,7 @@ fun ClockDock(
                 Row(
                     modifier = Modifier
                         .padding(8.dp)
-                        .height(56.dp)
+                        .height(60.dp)
                         .drawBehind {
                             if (pillAnimatedWidth > 0f) {
                                 drawRoundRect(
@@ -727,6 +753,6 @@ fun FloatingAddButton(
     }
 }
 
-val DOCK_HEIGHT = 72.dp
+val DOCK_HEIGHT = 76.dp
 private val FAB_SIZE = 72.dp
 private val FAB_ICON_SIZE = 34.dp
