@@ -5,14 +5,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import java.time.Instant
+import java.time.ZoneId
 
 /*
  * A dotted map of the world, drawn faintly behind the city cards.
  *
  * It is a small grid of land and sea: 144 columns (every 2.5 degrees of longitude, from 180 W)
  * by 58 rows (every 2.5 degrees of latitude, from 85 N down to 60 S). A "1" is land and gets one
- * dot. The map is centred on the home time zone's longitude, so home sits in the middle of the
- * screen, and about 100 degrees of longitude are visible across its width.
+ * dot. The map is centred on the user's home time zone, both ways: the home continent is in the
+ * middle of the screen, and about 100 degrees of longitude are visible across its width.
  */
 
 private const val MAP_STEP = 2.5f
@@ -79,23 +81,89 @@ private val MAP_ROWS = arrayOf(
     "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
 )
 
+/** The (longitude, latitude) the map is centred on: a place in the home time zone. */
+fun homeMapCentre(zone: ZoneId): Pair<Float, Float> {
+    ZONE_CENTRES[zone.id]?.let { return it }
+
+    // A zone not in the table: the longitude comes from its UTC offset (15 degrees to the hour),
+    // the latitude from the part of the world its name says it is in.
+    val hours = zone.rules.getOffset(Instant.now()).totalSeconds / 3600f
+    val lon = (hours * 15f).coerceIn(-170f, 180f)
+    val lat = when (zone.id.substringBefore('/')) {
+        "Europe" -> 50f
+        "Asia" -> 30f
+        "Africa" -> 5f
+        "America" -> if (lon < -60f && lon > -90f) 10f else 30f
+        "Australia" -> -25f
+        "Pacific" -> -10f
+        "Indian" -> -10f
+        "Atlantic" -> 30f
+        else -> 25f
+    }
+    return lon to lat
+}
+
+private val ZONE_CENTRES: Map<String, Pair<Float, Float>> = mapOf(
+    "Asia/Kolkata" to (80f to 22f), "Asia/Calcutta" to (80f to 22f),
+    "Asia/Dhaka" to (90f to 24f), "Asia/Karachi" to (69f to 28f),
+    "Asia/Kathmandu" to (84f to 28f), "Asia/Colombo" to (80f to 8f),
+    "Asia/Dubai" to (54f to 24f), "Asia/Riyadh" to (45f to 24f),
+    "Asia/Tehran" to (53f to 33f), "Asia/Baghdad" to (44f to 33f),
+    "Asia/Jerusalem" to (35f to 31f), "Asia/Tashkent" to (65f to 41f),
+    "Asia/Almaty" to (77f to 45f), "Asia/Novosibirsk" to (83f to 55f),
+    "Asia/Bangkok" to (101f to 15f), "Asia/Ho_Chi_Minh" to (106f to 12f),
+    "Asia/Jakarta" to (110f to -5f), "Asia/Singapore" to (104f to 2f),
+    "Asia/Kuala_Lumpur" to (102f to 4f), "Asia/Manila" to (122f to 14f),
+    "Asia/Hong_Kong" to (114f to 23f), "Asia/Shanghai" to (110f to 33f),
+    "Asia/Taipei" to (121f to 24f), "Asia/Seoul" to (127f to 36f),
+    "Asia/Tokyo" to (137f to 36f), "Asia/Vladivostok" to (132f to 45f),
+    "Europe/London" to (-2f to 52f), "Europe/Dublin" to (-7f to 53f),
+    "Europe/Lisbon" to (-8f to 39f), "Europe/Madrid" to (-4f to 40f),
+    "Europe/Paris" to (2f to 47f), "Europe/Berlin" to (11f to 51f),
+    "Europe/Rome" to (12f to 42f), "Europe/Amsterdam" to (5f to 52f),
+    "Europe/Zurich" to (8f to 47f), "Europe/Stockholm" to (16f to 60f),
+    "Europe/Athens" to (24f to 39f), "Europe/Istanbul" to (32f to 40f),
+    "Europe/Moscow" to (38f to 56f), "Europe/Kiev" to (31f to 49f), "Europe/Kyiv" to (31f to 49f),
+    "Africa/Cairo" to (30f to 28f), "Africa/Lagos" to (8f to 8f),
+    "Africa/Nairobi" to (37f to 0f), "Africa/Johannesburg" to (25f to -27f),
+    "Africa/Casablanca" to (-6f to 32f), "Africa/Algiers" to (3f to 30f),
+    "Africa/Addis_Ababa" to (40f to 8f), "Africa/Accra" to (-1f to 7f),
+    "America/New_York" to (-76f to 40f), "America/Toronto" to (-80f to 44f),
+    "America/Chicago" to (-92f to 40f), "America/Denver" to (-105f to 40f),
+    "America/Los_Angeles" to (-118f to 36f), "America/Vancouver" to (-123f to 49f),
+    "America/Anchorage" to (-150f to 62f), "America/Mexico_City" to (-100f to 22f),
+    "America/Bogota" to (-74f to 4f), "America/Lima" to (-76f to -10f),
+    "America/Caracas" to (-66f to 9f), "America/Santiago" to (-71f to -33f),
+    "America/Sao_Paulo" to (-50f to -15f), "America/Argentina/Buenos_Aires" to (-62f to -35f),
+    "America/Buenos_Aires" to (-62f to -35f), "America/Havana" to (-79f to 22f),
+    "America/Halifax" to (-63f to 45f), "America/St_Johns" to (-56f to 48f),
+    "Pacific/Honolulu" to (-157f to 21f), "Pacific/Auckland" to (174f to -39f),
+    "Pacific/Fiji" to (178f to -18f), "Pacific/Guam" to (145f to 14f),
+    "Australia/Sydney" to (148f to -30f), "Australia/Melbourne" to (145f to -35f),
+    "Australia/Brisbane" to (148f to -24f), "Australia/Perth" to (122f to -27f),
+    "Australia/Adelaide" to (136f to -31f), "Australia/Darwin" to (133f to -20f),
+    "Atlantic/Reykjavik" to (-19f to 65f), "Atlantic/Azores" to (-28f to 38f),
+    "Indian/Maldives" to (73f to 4f), "Indian/Mauritius" to (57f to -20f),
+    "UTC" to (0f to 25f), "GMT" to (0f to 25f),
+)
+
 @Composable
 fun WorldMapBackground(
     homeLongitude: Float,
+    homeLatitude: Float,
     modifier: Modifier = Modifier,
 ) {
-    val dotColour = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+    val dotColour = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f)
 
     Canvas(modifier) {
         val spacing = size.width / 40f
         val radius = spacing * 0.30f
-        val centreLat = 22f
         val centreX = size.width / 2f
-        val centreY = size.height * 0.36f
+        val centreY = size.height * 0.40f
 
         for (row in MAP_ROWS.indices) {
             val lat = MAP_TOP_LAT - (row + 0.5f) * MAP_STEP
-            val y = centreY - (lat - centreLat) / MAP_STEP * spacing
+            val y = centreY - (lat - homeLatitude) / MAP_STEP * spacing
             if (y < -spacing || y > size.height + spacing) continue
 
             val line = MAP_ROWS[row]
