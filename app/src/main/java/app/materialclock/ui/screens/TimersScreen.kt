@@ -377,15 +377,8 @@ private fun SetTimer(
     val scope = rememberCoroutineScope()
     var isStarting by remember { mutableStateOf(false) }
 
-    val colonColor by animateColorAsState(
-        targetValue = if (armed) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
-        },
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-        label = "colonBulbColor"
-    )
+    // Keep the double dots always lit with the primary accent color, never dimmed
+    val colonColor = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val setTop = contentPadding.calculateTopPadding()
@@ -444,7 +437,7 @@ private fun SetTimer(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(198.dp),
+                    .height(174.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -490,18 +483,18 @@ private fun SetTimer(
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                             color = colonColor,
-                            modifier = Modifier.offset(y = (-4).dp)
+                            modifier = Modifier.offset(y = (-2).dp)
                         )
                     }
                     Spacer(Modifier.weight(1f))
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                             color = colonColor,
-                            modifier = Modifier.offset(y = (-4).dp)
+                            modifier = Modifier.offset(y = (-2).dp)
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -672,7 +665,7 @@ private fun InfiniteWheelPicker(
         onValueChange(actualValue)
     }
 
-    val itemHeight = 66.dp
+    val itemHeight = 58.dp
 
     LazyColumn(
         state = listState,
@@ -687,17 +680,11 @@ private fun InfiniteWheelPicker(
             val actualValue = (index % count) + range.first
             val isSelected by remember { derivedStateOf { listState.firstVisibleItemIndex == index } }
 
-            val targetScale = if (isSelected) 1f else 0.65f
-            val animatedScale by animateFloatAsState(
-                targetValue = targetScale,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow),
-                label = "scaleAnim"
-            )
-
+            // Uniform compact font size matching the top and bottom rows while keeping slashedZero
             val targetColor = if (isSelected) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
             }
             val animatedColor by animateColorAsState(
                 targetValue = targetColor,
@@ -711,21 +698,14 @@ private fun InfiniteWheelPicker(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = animatedScale
-                        scaleY = animatedScale
-                    }
-                ) {
-                    Numerals(
-                        text = "%02d".format(actualValue),
-                        capHeight = 42.dp,
-                        color = animatedColor,
-                        width = ClockFace.TIMER_WIDTH,
-                        weight = ClockFace.TIMER_WEIGHT,
-                        slashedZero = true
-                    )
-                }
+                Numerals(
+                    text = "%02d".format(actualValue),
+                    capHeight = 28.dp,
+                    color = animatedColor,
+                    width = ClockFace.TIMER_WIDTH,
+                    weight = ClockFace.TIMER_WEIGHT,
+                    slashedZero = true
+                )
             }
         }
     }
@@ -774,17 +754,11 @@ private fun PresetChip(
     onLongClick: () -> Unit,
     compact: Boolean = false
 ) {
-    val totalMins = preset.totalSeconds / 60
-    val secs = preset.totalSeconds % 60
-    val timeLabel = if (totalMins >= 60) {
-        val h = totalMins / 60
-        val m = totalMins % 60
-        if (m > 0) "$h h $m m" else "$h h"
-    } else if (secs > 0) {
-        "$totalMins m $secs s"
-    } else {
-        "$totalMins min"
-    }
+    val totalSecs = preset.totalSeconds.coerceAtLeast(0L)
+    val h = totalSecs / 3600
+    val m = (totalSecs % 3600) / 60
+    val s = totalSecs % 60
+    val timeLabel = "%02d:%02d:%02d".format(h, m, s)
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -800,7 +774,7 @@ private fun PresetChip(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier
             .width(chipWidth)
-            .heightIn(min = if (compact) 50.dp else 58.dp)
+            .heightIn(min = if (compact) 54.dp else 62.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -813,14 +787,13 @@ private fun PresetChip(
             ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // A little larger than before, so the name and the length are easier to read.
             Text(
                 text = preset.name,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 softWrap = false,
@@ -832,8 +805,8 @@ private fun PresetChip(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = timeLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.basicMarquee(
