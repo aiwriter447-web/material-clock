@@ -12,7 +12,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,14 +23,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Deselect
@@ -39,10 +34,6 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
@@ -67,13 +57,10 @@ import app.materialclock.core.WorldCity
 import app.materialclock.data.HourFormat
 import app.materialclock.data.WorldClockSettings
 import app.materialclock.data.WorldClockStyle
-import app.materialclock.ui.DOCK_HEIGHT
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-private const val ROW_HEIGHT_DP = 104
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,15 +118,18 @@ fun WorldClockScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
 
-        val homeLongitude = remember(home) {
-            home.rules.getOffset(Instant.now()).totalSeconds / 3600f * 15f
-        }
-        WorldMapBackground(homeLongitude = homeLongitude, modifier = Modifier.fillMaxSize())
+        // The map sits behind everything, centred on the user's home time zone.
+        val homeCentre = remember(home) { homeMapCentre(home) }
+        WorldMapBackground(
+            homeLongitude = homeCentre.first,
+            homeLatitude = homeCentre.second,
+            modifier = Modifier.fillMaxSize()
+        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "main-clock", contentType = "header") {
                 Crossfade(
@@ -199,47 +189,52 @@ fun WorldClockScreen(
                 .navigationBarsPadding()
                 .padding(bottom = 20.dp)
         ) {
-            val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+            val allSelected = selectedCities.size == cities.size
+
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                HorizontalFloatingToolbar(
-                    expanded = true,
-                    colors = if (dark) {
-                        FloatingToolbarDefaults.standardFloatingToolbarColors(
-                            toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            toolbarContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        FloatingToolbarDefaults.vibrantFloatingToolbarColors()
-                    },
-                    expandedShadowElevation = 6.dp,
-                    modifier = Modifier.height(DOCK_HEIGHT),
-                ) {
-                    val allSelected = selectedCities.size == cities.size
-                    IconButton(onClick = {
-                        selectedCities = if (allSelected) emptySet() else cities.map { it.zone }.toSet()
-                    }) {
-                        Icon(if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll, contentDescription = "Select All")
-                    }
-                    IconButton(onClick = {
-                        selectedCities.forEach { z -> cities.find { it.zone == z }?.let { if (it.pinnedAt == null) onTogglePin(it) } }
-                        selectedCities = emptySet()
-                    }) {
-                        Icon(Icons.Rounded.PushPin, contentDescription = "Pin")
-                    }
-                    IconButton(onClick = {
-                        selectedCities.forEach { z -> cities.find { it.zone == z }?.let { if (it.pinnedAt != null) onTogglePin(it) } }
-                        selectedCities = emptySet()
-                    }) {
-                        Icon(Icons.Outlined.PushPin, contentDescription = "Unpin")
-                    }
-                    IconButton(onClick = { showBatchDeleteConfirm = true }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
-                    }
-                }
+                SelectionToolbar(
+                    actions = listOf(
+                        ToolbarAction(
+                            icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
+                            label = if (allSelected) "Deselect" else "Select all",
+                            onClick = {
+                                selectedCities = if (allSelected) emptySet() else cities.map { it.zone }.toSet()
+                            },
+                        ),
+                        ToolbarAction(
+                            icon = Icons.Rounded.PushPin,
+                            label = "Pin",
+                            onClick = {
+                                selectedCities.forEach { z ->
+                                    cities.find { it.zone == z }?.let { if (it.pinnedAt == null) onTogglePin(it) }
+                                }
+                                selectedCities = emptySet()
+                            },
+                        ),
+                        ToolbarAction(
+                            icon = Icons.Outlined.PushPin,
+                            label = "Unpin",
+                            onClick = {
+                                selectedCities.forEach { z ->
+                                    cities.find { it.zone == z }?.let { if (it.pinnedAt != null) onTogglePin(it) }
+                                }
+                                selectedCities = emptySet()
+                            },
+                        ),
+                        ToolbarAction(
+                            icon = Icons.Rounded.Delete,
+                            label = "Delete",
+                            onClick = { showBatchDeleteConfirm = true },
+                            tint = MaterialTheme.colorScheme.error,
+                        ),
+                    )
+                )
             }
         }
     }
@@ -334,11 +329,12 @@ private fun CityDial(
     measurer: TextMeasurer,
     modifier: Modifier = Modifier
 ) {
-    val face = MaterialTheme.colorScheme.surfaceContainerHighest
+    // The dial's face is see-through, so the map behind it shows faintly.
+    val face = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
     val ghost = MaterialTheme.colorScheme.onSurfaceVariant
-    val hourStyle = MaterialTheme.typography.headlineMedium.copy(color = ghost.copy(alpha = 0.45f))
+    val hourStyle = MaterialTheme.typography.headlineMedium.copy(color = ghost.copy(alpha = 0.55f))
     val pillStyle = MaterialTheme.typography.labelSmall.copy(color = onAccent, fontWeight = FontWeight.SemiBold)
 
     val hourLabels = remember(measurer, hourStyle) {
