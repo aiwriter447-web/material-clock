@@ -755,9 +755,9 @@ private fun PresetChip(
     compact: Boolean = false
 ) {
     val totalSecs = preset.totalSeconds.coerceAtLeast(0L)
-    val h = totalSecs / 3600
-    val m = (totalSecs % 3600) / 60
-    val s = totalSecs % 60
+    val h = (totalSecs / 3600).toInt()
+    val m = ((totalSecs % 3600) / 60).toInt()
+    val s = (totalSecs % 60).toInt()
     val timeLabel = "%02d:%02d:%02d".format(h, m, s)
 
     val interactionSource = remember { MutableInteractionSource() }
