@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -295,6 +296,31 @@ fun ClockApp(
         val pillWidth = with(density) { pillWidthPx.toDp() }
 
         val alarmsNow by vm.alarms.collectAsStateWithLifecycle()
+
+        // When an alarm is switched on, a small pill says how long it is until that alarm rings.
+        var pendingToastAlarmId by remember { mutableStateOf<Long?>(null) }
+        var alarmToastText by remember { mutableStateOf<String?>(null) }
+        var shownToastText by remember { mutableStateOf("") }
+
+        LaunchedEffect(alarmsNow, pendingToastAlarmId) {
+            val id = pendingToastAlarmId ?: return@LaunchedEffect
+            val alarm = alarmsNow.firstOrNull { it.id == id } ?: return@LaunchedEffect
+            // The list may not have caught up with the switch yet: wait for the next update.
+            if (!alarm.enabled) return@LaunchedEffect
+            val next = alarm.nextFire(java.time.ZonedDateTime.now())
+            pendingToastAlarmId = null
+            if (next != null) {
+                shownToastText = alarmInText(next)
+                alarmToastText = shownToastText
+            }
+        }
+
+        LaunchedEffect(alarmToastText) {
+            if (alarmToastText != null) {
+                delay(3500L)
+                alarmToastText = null
+            }
+        }
         val minuteTick by produceState(0) {
             while (true) {
                 delay(30_000L)
@@ -550,7 +576,11 @@ fun ClockApp(
                                         groups = groups,
                                         weekStart = settings.alarms.weekStart,
                                         onSelectionChange = { selectionActive = it },
-                                        onToggle = vm::toggleAlarm,
+                                        onToggle = { id ->
+                                            val wasOff = alarms.firstOrNull { it.id == id }?.enabled == false
+                                            vm.toggleAlarm(id)
+                                            if (wasOff) pendingToastAlarmId = id
+                                        },
                                         onToggleGroup = vm::toggleGroup,
                                         onTogglePin = vm::togglePinAlarm,
                                         onEdit = { editing = it },
@@ -634,6 +664,27 @@ fun ClockApp(
                             }
                         }
                     }
+
+                    AlarmInToast(
+                        visible = alarmToastText != null,
+                        text = shownToastText,
+                        modifier = if (landscape) {
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    end = railWidth + padding.calculateEndPadding(ld),
+                                    bottom = padding.calculateBottomPadding() + 16.dp,
+                                )
+                        } else {
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    bottom = padding.calculateBottomPadding() + dockHeight +
+                                        DOCK_CLEARANCE + 12.dp +
+                                        (if (narrow) FAB_SPACE + 12.dp else 0.dp),
+                                )
+                        },
+                    )
 
                     if (landscape) {
                         AnimatedVisibility(
@@ -891,6 +942,75 @@ fun ClockApp(
             )
         }
     }
+}
+
+/** "Alarm in 1 hour and 6 minutes": the pill shown above the dock when an alarm is switched on. */
+@Composable
+private fun AlarmInToast(
+    visible: Boolean,
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val container = if (light) Color(0xFFCBF3C6) else Color(0xFF1F4A25)
+    val content = if (light) Color(0xFF2A5A2B) else Color(0xFFC9F0C3)
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(200)) +
+            slideInVertically(spring(dampingRatio = 0.78f, stiffness = 340f)) { it / 2 } +
+            scaleIn(spring(dampingRatio = 0.78f, stiffness = 340f), initialScale = 0.85f),
+        exit = fadeOut(tween(180)) +
+            slideOutVertically(tween(180)) { it / 2 } +
+            scaleOut(tween(180), targetScale = 0.9f),
+        modifier = modifier,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = container,
+            contentColor = content,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Alarm,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private fun alarmInText(next: java.time.ZonedDateTime): String {
+    val seconds = java.time.Duration.between(java.time.ZonedDateTime.now(), next).seconds
+        .coerceAtLeast(0L)
+    val totalMinutes = (seconds + 59L) / 60L
+    val days = totalMinutes / (24 * 60)
+    val hours = (totalMinutes % (24 * 60)) / 60
+    val minutes = totalMinutes % 60
+
+    val parts = buildList {
+        if (days > 0) add(if (days == 1L) "1 day" else "$days days")
+        if (hours > 0) add(if (hours == 1L) "1 hour" else "$hours hours")
+        if (minutes > 0) add(if (minutes == 1L) "1 minute" else "$minutes minutes")
+    }
+    if (parts.isEmpty()) return "Alarm in less than a minute"
+
+    val phrase = if (parts.size == 1) {
+        parts[0]
+    } else {
+        parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+    }
+    return "Alarm in $phrase"
 }
 
 @Composable
