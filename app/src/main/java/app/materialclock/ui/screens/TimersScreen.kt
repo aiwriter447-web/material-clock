@@ -755,14 +755,11 @@ private fun PresetChip(
     onLongClick: () -> Unit,
     compact: Boolean = false
 ) {
-    val totalSeconds: Int = preset.totalSeconds
-        .coerceAtLeast(0L)
-        .coerceAtMost(Int.MAX_VALUE.toLong())
-        .toInt()
-    val h: Int = totalSeconds / 3600
-    val m: Int = (totalSeconds % 3600) / 60
-    val s: Int = totalSeconds % 60
-    val timeLabel = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+    val totalSeconds = preset.totalSeconds.coerceAtLeast(0L)
+    val h = (totalSeconds / 3600L).toInt()
+    val m = ((totalSeconds % 3600L) / 60L).toInt()
+    val s = (totalSeconds % 60L).toInt()
+    val timeLabel = String.format(Locale.US, "%02d:%02d:%02d", h.toInt(), m.toInt(), s.toInt())
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
