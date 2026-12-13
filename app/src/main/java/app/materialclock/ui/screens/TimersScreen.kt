@@ -108,6 +108,7 @@ import app.materialclock.core.TimerState
 import app.materialclock.ui.theme.ClockFace
 import app.materialclock.ui.theme.Numerals
 import java.time.Duration
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -699,7 +700,7 @@ private fun InfiniteWheelPicker(
                 contentAlignment = Alignment.Center
             ) {
                 Numerals(
-                    text = "%02d".format(actualValue),
+                    text = String.format(Locale.US, "%02d", actualValue),
                     capHeight = 28.dp,
                     color = animatedColor,
                     width = ClockFace.TIMER_WIDTH,
@@ -755,10 +756,10 @@ private fun PresetChip(
     compact: Boolean = false
 ) {
     val totalSecs = preset.totalSeconds.coerceAtLeast(0L)
-    val h = (totalSecs / 3600).toInt()
-    val m = ((totalSecs % 3600) / 60).toInt()
-    val s = (totalSecs % 60).toInt()
-    val timeLabel = "%02d:%02d:%02d".format(h, m, s)
+    val h: Int = (totalSecs / 3600L).toInt()
+    val m: Int = ((totalSecs % 3600L) / 60L).toInt()
+    val s: Int = (totalSecs % 60L).toInt()
+    val timeLabel = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
