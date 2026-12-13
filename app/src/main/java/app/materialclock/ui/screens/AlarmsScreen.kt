@@ -53,11 +53,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -74,7 +70,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -93,8 +88,6 @@ import app.materialclock.core.Alarm
 import app.materialclock.core.AlarmGroup
 import app.materialclock.data.WeekStart
 import app.materialclock.data.order
-import app.materialclock.ui.DOCK_HEIGHT
-import app.materialclock.ui.dockFrostedGlass
 import app.materialclock.ui.sheets.systemFirstDay
 import java.time.DayOfWeek
 
@@ -342,6 +335,10 @@ fun AlarmsScreen(
                 .navigationBarsPadding()
                 .padding(bottom = 20.dp)
         ) {
+            val allSelected =
+                selectedAlarms.size == alarms.size &&
+                    selectedGroups.size == groups.size
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -349,126 +346,58 @@ fun AlarmsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                HorizontalFloatingToolbar(
-                    expanded = true,
-                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                        toolbarContainerColor = Color.Transparent,
-                        toolbarContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    expandedShadowElevation = 0.dp,
-                    modifier = Modifier
-                        .height(DOCK_HEIGHT)
-                        .dockFrostedGlass(),
-                ) {
-                    val allSelected =
-                        selectedAlarms.size == alarms.size &&
-                        selectedGroups.size == groups.size
-
-                    ToolbarIconButton(
-                        onClick = {
-                            if (allSelected) {
+                SelectionToolbar(
+                    actions = listOf(
+                        ToolbarAction(
+                            icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
+                            label = if (allSelected) "Deselect" else "Select all",
+                            onClick = {
+                                if (allSelected) {
+                                    selectedAlarms = emptySet()
+                                    selectedGroups = emptySet()
+                                } else {
+                                    selectedAlarms = alarms.map { it.id }.toSet()
+                                    selectedGroups = groups.map { it.id }.toSet()
+                                }
+                            },
+                        ),
+                        ToolbarAction(
+                            icon = Icons.Rounded.AlarmOn,
+                            label = "Turn on",
+                            onClick = {
+                                onSetEnabledSelected(selectedAlarms, selectedGroups, true)
                                 selectedAlarms = emptySet()
                                 selectedGroups = emptySet()
-                            } else {
-                                selectedAlarms = alarms.map { it.id }.toSet()
-                                selectedGroups = groups.map { it.id }.toSet()
-                            }
-                        },
-                        icon = if (allSelected) {
-                            Icons.Rounded.Deselect
-                        } else {
-                            Icons.Rounded.SelectAll
-                        },
-                        contentDescription = "Select All"
+                            },
+                        ),
+                        ToolbarAction(
+                            icon = Icons.Rounded.AlarmOff,
+                            label = "Turn off",
+                            onClick = {
+                                onSetEnabledSelected(selectedAlarms, selectedGroups, false)
+                                selectedAlarms = emptySet()
+                                selectedGroups = emptySet()
+                            },
+                        ),
+                        ToolbarAction(
+                            icon = Icons.Rounded.GroupRemove,
+                            label = "Ungroup",
+                            onClick = {
+                                onUngroupSelected(selectedAlarms, selectedGroups)
+                                selectedAlarms = emptySet()
+                                selectedGroups = emptySet()
+                            },
+                        ),
+                        ToolbarAction(
+                            icon = Icons.Rounded.Delete,
+                            label = "Delete",
+                            onClick = { showBatchDeleteConfirm = true },
+                            tint = AlarmDeleteColor,
+                        ),
                     )
-
-                    ToolbarIconButton(
-                        onClick = {
-                            onSetEnabledSelected(
-                                selectedAlarms,
-                                selectedGroups,
-                                true
-                            )
-                            selectedAlarms = emptySet()
-                            selectedGroups = emptySet()
-                        },
-                        icon = Icons.Rounded.AlarmOn,
-                        contentDescription = "Turn On"
-                    )
-
-                    ToolbarIconButton(
-                        onClick = {
-                            onSetEnabledSelected(
-                                selectedAlarms,
-                                selectedGroups,
-                                false
-                            )
-                            selectedAlarms = emptySet()
-                            selectedGroups = emptySet()
-                        },
-                        icon = Icons.Rounded.AlarmOff,
-                        contentDescription = "Turn Off"
-                    )
-
-                    ToolbarIconButton(
-                        onClick = {
-                            onUngroupSelected(
-                                selectedAlarms,
-                                selectedGroups
-                            )
-                            selectedAlarms = emptySet()
-                            selectedGroups = emptySet()
-                        },
-                        icon = Icons.Rounded.GroupRemove,
-                        contentDescription = "Ungroup"
-                    )
-
-                    ToolbarIconButton(
-                        onClick = {
-                            showBatchDeleteConfirm = true
-                        },
-                        icon = Icons.Rounded.Delete,
-                        contentDescription = "Delete",
-                        tint = AlarmDeleteColor
-                    )
-                }
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun ToolbarIconButton(
-    onClick: () -> Unit,
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color = LocalContentColor.current
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.82f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = 480f
-        ),
-        label = "toolbarIconScale"
-    )
-
-    IconButton(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        modifier = Modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint
-        )
     }
 }
 
@@ -476,6 +405,8 @@ private val GROUP_SECTION_PADDING_H = 2.dp
 private val GROUP_CARD_GAP = 12.dp
 private val GROUP_CARD_PADDING_H = 14.dp
 private val GROUP_CARD_PADDING_V = 12.dp
+
+// Group cards are full pills: the corner is bigger than half the height, so it rounds completely.
 private val GROUP_CARD_CORNER = 100.dp
 
 @Composable
@@ -760,9 +691,11 @@ private fun GroupCount(
     }
 }
 
-private val ROW_HORIZONTAL_PADDING = 24.dp
+private val ROW_HORIZONTAL_PADDING = 22.dp
 private val ROW_VERTICAL_PADDING = 16.dp
-private val ROW_CORNER_RADIUS = 48.dp
+
+// A soft rounded rectangle, about a quarter of the card's height: not a full pill.
+private val ROW_CORNER_RADIUS = 28.dp
 private val ROW_LABEL_TO_TIME = 6.dp
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -833,13 +766,6 @@ private fun AlarmRow(
 
     val outlineColor = MaterialTheme.colorScheme.outline
 
-    val cardBorderColor =
-        if (isSelected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-        }
-
     val hour12 =
         (alarm.time.hour % 12).takeIf { it != 0 } ?: 12
 
@@ -861,7 +787,12 @@ private fun AlarmRow(
     Surface(
         color = container,
         shape = RoundedCornerShape(ROW_CORNER_RADIUS),
-        border = BorderStroke(1.dp, cardBorderColor),
+        // A clean card with no outline, as in the reference; only a selected card gets a ring.
+        border = if (isSelected) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+        } else {
+            null
+        },
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
