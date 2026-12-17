@@ -153,7 +153,7 @@ fun WorldMapBackground(
     homeLatitude: Float,
     modifier: Modifier = Modifier,
 ) {
-    val dotColour = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f)
+    val dotColour = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
 
     Canvas(modifier) {
         val spacing = size.width / 40f
