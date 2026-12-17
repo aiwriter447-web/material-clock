@@ -76,6 +76,10 @@ data class WorldCity(
     val country: String = "",
     val pinnedAt: Long? = null,
 ) {
+    /** A city's own identity: its zone and its name. Cities that share a time zone (Delhi and
+     * Mumbai) are different cities, so the zone alone cannot tell them apart. */
+    val key: String get() = "${zone.id}|$city"
+
     fun timeAt(nowUtcMillis: Long): ZonedDateTime =
         java.time.Instant.ofEpochMilli(nowUtcMillis).atZone(zone)
 
