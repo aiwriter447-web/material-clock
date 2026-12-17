@@ -148,15 +148,25 @@ fun WorldClockScreen(
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     } else {
-                        CityDial(
-                            cities = cities,
-                            nowUtcMillis = nowUtcMillis,
-                            measurer = measurer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 54.dp, end = 54.dp, top = 4.dp, bottom = 18.dp)
-                                .aspectRatio(1f),
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CityDial(
+                                cities = cities,
+                                nowUtcMillis = nowUtcMillis,
+                                measurer = measurer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 61.dp, end = 61.dp, top = 4.dp, bottom = 14.dp)
+                                    .aspectRatio(1f),
+                            )
+                            HomeInfo(
+                                home = home,
+                                nowUtcMillis = nowUtcMillis,
+                                modifier = Modifier.padding(bottom = 14.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -309,15 +319,58 @@ private fun HomeDigitalClock(
 
         Spacer(Modifier.height(16.dp))
 
-        val formatter = remember(home) {
-            DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy").withZone(home)
-        }
+        HomeInfo(home = home, nowUtcMillis = nowUtcMillis)
+    }
+}
 
+/**
+ * Under the home clock, in both styles: the home city, its time zone's name and today's full date.
+ *
+ *     Tokyo
+ *     Japan Standard Time
+ *     Sunday, 22 November 2026
+ */
+@Composable
+private fun HomeInfo(
+    home: ZoneId,
+    nowUtcMillis: Long,
+    modifier: Modifier = Modifier,
+) {
+    val locale = Locale.getDefault()
+    val cityName = remember(home) { home.id.substringAfterLast('/').replace('_', ' ') }
+    val formatter = remember(home, locale) {
+        DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale).withZone(home)
+    }
+    // "Japan Standard Time" (and "British Summer Time" in summer), not just the zone's id.
+    val zoneName = run {
+        val tz = java.util.TimeZone.getTimeZone(home.id)
+        tz.getDisplayName(tz.inDaylightTime(java.util.Date(nowUtcMillis)), java.util.TimeZone.LONG, locale)
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
-            text = formatter.format(instant),
+            text = cityName,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = zoneName,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Bold
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = formatter.format(Instant.ofEpochMilli(nowUtcMillis)),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
     }
 }
@@ -329,8 +382,8 @@ private fun CityDial(
     measurer: TextMeasurer,
     modifier: Modifier = Modifier
 ) {
-    // The dial's face is 33% see-through, so the map behind it shows faintly.
-    val face = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.67f)
+    // The dial's face is 24% see-through, so the map behind it shows faintly.
+    val face = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.76f)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
     val ghost = MaterialTheme.colorScheme.onSurfaceVariant
