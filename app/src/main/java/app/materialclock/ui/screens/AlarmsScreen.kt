@@ -493,7 +493,7 @@ private fun GroupCard(
         } else if (checked) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            MaterialTheme.colorScheme.surfaceContainerHigh
         }
 
     val targetInk =
@@ -731,7 +731,7 @@ private fun AlarmRow(
         } else if (enabled) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            MaterialTheme.colorScheme.surfaceContainerHigh
         }
 
     val targetInk =
@@ -778,12 +778,7 @@ private fun AlarmRow(
     Surface(
         color = container,
         shape = RoundedCornerShape(ROW_CORNER_RADIUS),
-        // A clean card with no outline, as in the reference; only a selected card gets a ring.
-        border = if (isSelected) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-        } else {
-            null
-        },
+        // No outline at all: a selected card shows it by its colour.
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
