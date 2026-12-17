@@ -377,15 +377,9 @@ private fun SetTimer(
     val scope = rememberCoroutineScope()
     var isStarting by remember { mutableStateOf(false) }
 
-    val colonColor by animateColorAsState(
-        targetValue = if (armed) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
-        },
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-        label = "colonBulbColor"
-    )
+    // The two dots between hours, minutes and seconds are always lit, in the same colour as the
+    // chosen numbers.
+    val colonColor = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val setTop = contentPadding.calculateTopPadding()
@@ -444,7 +438,7 @@ private fun SetTimer(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(198.dp),
+                    .height(180.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -490,7 +484,7 @@ private fun SetTimer(
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.displayMedium,
                             color = colonColor,
                             modifier = Modifier.offset(y = (-4).dp)
                         )
@@ -499,7 +493,7 @@ private fun SetTimer(
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.displayMedium,
                             color = colonColor,
                             modifier = Modifier.offset(y = (-4).dp)
                         )
@@ -672,7 +666,7 @@ private fun InfiniteWheelPicker(
         onValueChange(actualValue)
     }
 
-    val itemHeight = 66.dp
+    val itemHeight = 60.dp
 
     LazyColumn(
         state = listState,
@@ -687,7 +681,7 @@ private fun InfiniteWheelPicker(
             val actualValue = (index % count) + range.first
             val isSelected by remember { derivedStateOf { listState.firstVisibleItemIndex == index } }
 
-            val targetScale = if (isSelected) 1f else 0.65f
+            val targetScale = if (isSelected) 1f else 0.84f
             val animatedScale by animateFloatAsState(
                 targetValue = targetScale,
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow),
@@ -719,7 +713,7 @@ private fun InfiniteWheelPicker(
                 ) {
                     Numerals(
                         text = "%02d".format(actualValue),
-                        capHeight = 42.dp,
+                        capHeight = 32.dp,
                         color = animatedColor,
                         width = ClockFace.TIMER_WIDTH,
                         weight = ClockFace.TIMER_WEIGHT,
@@ -774,17 +768,12 @@ private fun PresetChip(
     onLongClick: () -> Unit,
     compact: Boolean = false
 ) {
-    val totalMins = preset.totalSeconds / 60
-    val secs = preset.totalSeconds % 60
-    val timeLabel = if (totalMins >= 60) {
-        val h = totalMins / 60
-        val m = totalMins % 60
-        if (m > 0) "$h h $m m" else "$h h"
-    } else if (secs > 0) {
-        "$totalMins m $secs s"
-    } else {
-        "$totalMins min"
-    }
+    // The length is written as hours:minutes:seconds, e.g. 00:05:00.
+    val timeLabel = "%02d:%02d:%02d".format(
+        preset.totalSeconds / 3600,
+        (preset.totalSeconds % 3600) / 60,
+        preset.totalSeconds % 60
+    )
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -820,7 +809,7 @@ private fun PresetChip(
             // A little larger than before, so the name and the length are easier to read.
             Text(
                 text = preset.name,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 softWrap = false,
@@ -832,8 +821,11 @@ private fun PresetChip(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = timeLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.basicMarquee(
