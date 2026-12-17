@@ -404,9 +404,10 @@ private val StopwatchOutlinedCustom: ImageVector
     }
 private var _stopwatchOutlinedCustom: ImageVector? = null
 
-// Adaptive opacity surface for Dock Bar and the selection bar, with the same thin outline on both
+// Adaptive surface for Dock Bar; adds thin outline only when selection mode is active
 @Composable
 fun Modifier.dockFrostedGlass(
+    isSelectionMode: Boolean = false,
     hazeState: Any? = null,
     shape: Shape = CircleShape,
 ): Modifier {
@@ -417,10 +418,16 @@ fun Modifier.dockFrostedGlass(
     return this
         .clip(shape)
         .background(containerColor)
-        .border(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f),
-            shape = shape,
+        .then(
+            if (isSelectionMode) {
+                Modifier.border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f),
+                    shape = shape,
+                )
+            } else {
+                Modifier
+            }
         )
 }
 
@@ -452,6 +459,7 @@ fun ClockDock(
     onSelect: (Tab) -> Unit,
     modifier: Modifier = Modifier,
     vertical: Boolean = false,
+    isSelectionMode: Boolean = false,
 ) {
     val selectedIndex = destinations.indexOf(selected).takeIf { it >= 0 } ?: 0
 
@@ -496,7 +504,7 @@ fun ClockDock(
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             border = null,
             shadowElevation = 0.dp,
-            modifier = Modifier.dockFrostedGlass()
+            modifier = Modifier.dockFrostedGlass(isSelectionMode = isSelectionMode)
         ) {
             val tabs: @Composable () -> Unit = {
                 destinations.forEachIndexed { index, destination ->
