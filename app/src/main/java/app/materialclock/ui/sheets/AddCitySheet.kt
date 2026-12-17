@@ -60,17 +60,24 @@ fun AddCitySheet(
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val taken = remember(existing) { existing.map { it.zone.id }.toSet() }
+    val taken = remember(existing) { existing.map { it.key }.toSet() }
 
     val all = remember {
-        ZoneId.getAvailableZoneIds()
+        // The well-known cities of every country first; then the device's own zone list for any
+        // zone that no listed city already stands for (so nothing the device knows is lost).
+        val listed = catalogueCities()
+        val coveredZones = listed.map { it.zone.id }.toSet()
+        val fromDevice = ZoneId.getAvailableZoneIds()
             .filter { "/" in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
+            .filter { it !in coveredZones }
             .map { id -> prettify(id) }
+        (listed + fromDevice)
+            .distinctBy { it.key }
             .sortedBy { it.city.lowercase() }
     }
     val results = remember(query, taken) {
         val q = query.trim().lowercase()
-        all.filter { it.zone.id !in taken }
+        all.filter { it.key !in taken }
             .filter {
                 q.isEmpty() ||
                     it.city.lowercase().contains(q) ||
@@ -108,7 +115,7 @@ fun AddCitySheet(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             )
             LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
-                items(results, key = { it.zone.id }) { city ->
+                items(results, key = { it.key }) { city ->
                     ListItem(
                         headlineContent = { Text(city.city) },
                         supportingContent = { Text(city.country.ifBlank { city.region }) },
