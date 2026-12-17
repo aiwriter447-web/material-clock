@@ -190,7 +190,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSelectedAlarms(alarmIds: Set<Long>, groupIds: Set<Long>) = viewModelScope.launch {
-        alarmIds.forEach { 
+        alarmIds.forEach {
             try {
                 AlarmScheduler.cancel(ctx, it)
             } catch (e: Exception) {
@@ -263,21 +263,21 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addCity(city: WorldCity) = viewModelScope.launch {
         val current = store.cities.first()
-        if (current.none { it.zone == city.zone }) store.putCities(current + city)
+        if (current.none { it.key == city.key }) store.putCities(current + city)
     }
 
-    fun removeCity(zone: ZoneId) = viewModelScope.launch {
-        store.putCities(store.cities.first().filterNot { it.zone == zone })
+    fun removeCity(key: String) = viewModelScope.launch {
+        store.putCities(store.cities.first().filterNot { it.key == key })
     }
 
-    fun deleteSelectedCities(zones: Set<ZoneId>) = viewModelScope.launch {
-        store.putCities(store.cities.first().filterNot { it.zone in zones })
+    fun deleteSelectedCities(keys: Set<String>) = viewModelScope.launch {
+        store.putCities(store.cities.first().filterNot { it.key in keys })
     }
 
-    fun togglePinCity(zone: ZoneId) = viewModelScope.launch {
+    fun togglePinCity(key: String) = viewModelScope.launch {
         val current = store.cities.first()
         val next = current.map {
-            if (it.zone == zone) {
+            if (it.key == key) {
                 it.copy(pinnedAt = if (it.pinnedAt != null) null else System.currentTimeMillis())
             } else it
         }
@@ -313,7 +313,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     private fun triggerStopwatchEffects(sw: Stopwatch) {
         stopwatchEffectsJob?.cancel()
         stopwatchEffectsJob = viewModelScope.launch {
-            delay(200) 
+            delay(200)
             try {
                 if (sw.running || sw.elapsed(SystemClock.elapsedRealtime()).toMillis() > 0) {
                     Notifications.showStopwatch(ctx, sw)
