@@ -72,7 +72,7 @@ fun WorldClockScreen(
     onSelectionChange: (Boolean) -> Unit,
     onRemove: (WorldCity) -> Unit,
     onTogglePin: (WorldCity) -> Unit,
-    onDeleteSelected: (Set<ZoneId>) -> Unit,
+    onDeleteSelected: (Set<String>) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -84,7 +84,7 @@ fun WorldClockScreen(
 
     val measurer = rememberTextMeasurer()
 
-    var selectedCities by remember { mutableStateOf(emptySet<ZoneId>()) }
+    var selectedCities by remember { mutableStateOf(emptySet<String>()) }
     val inSelectionMode = selectedCities.isNotEmpty()
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -161,8 +161,8 @@ fun WorldClockScreen(
                 }
             }
 
-            items(cities, key = { it.zone.id }, contentType = { "city" }) { city ->
-                val isSelected = city.zone in selectedCities
+            items(cities, key = { it.key }, contentType = { "city" }) { city ->
+                val isSelected = city.key in selectedCities
 
                 CityCard(
                     city = city,
@@ -173,7 +173,7 @@ fun WorldClockScreen(
                     isSelected = isSelected,
                     inSelectionMode = inSelectionMode,
                     onToggleSelect = {
-                        selectedCities = if (isSelected) selectedCities - city.zone else selectedCities + city.zone
+                        selectedCities = if (isSelected) selectedCities - city.key else selectedCities + city.key
                     },
                     modifier = Modifier.animateItem(),
                 )
@@ -204,15 +204,15 @@ fun WorldClockScreen(
                             icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
                             label = if (allSelected) "Deselect" else "Select all",
                             onClick = {
-                                selectedCities = if (allSelected) emptySet() else cities.map { it.zone }.toSet()
+                                selectedCities = if (allSelected) emptySet() else cities.map { it.key }.toSet()
                             },
                         ),
                         ToolbarAction(
                             icon = Icons.Rounded.PushPin,
                             label = "Pin",
                             onClick = {
-                                selectedCities.forEach { z ->
-                                    cities.find { it.zone == z }?.let { if (it.pinnedAt == null) onTogglePin(it) }
+                                selectedCities.forEach { k ->
+                                    cities.find { it.key == k }?.let { if (it.pinnedAt == null) onTogglePin(it) }
                                 }
                                 selectedCities = emptySet()
                             },
@@ -221,8 +221,8 @@ fun WorldClockScreen(
                             icon = Icons.Outlined.PushPin,
                             label = "Unpin",
                             onClick = {
-                                selectedCities.forEach { z ->
-                                    cities.find { it.zone == z }?.let { if (it.pinnedAt != null) onTogglePin(it) }
+                                selectedCities.forEach { k ->
+                                    cities.find { it.key == k }?.let { if (it.pinnedAt != null) onTogglePin(it) }
                                 }
                                 selectedCities = emptySet()
                             },
@@ -329,8 +329,8 @@ private fun CityDial(
     measurer: TextMeasurer,
     modifier: Modifier = Modifier
 ) {
-    // The dial's face is see-through, so the map behind it shows faintly.
-    val face = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+    // The dial's face is 33% see-through, so the map behind it shows faintly.
+    val face = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.67f)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
     val ghost = MaterialTheme.colorScheme.onSurfaceVariant
