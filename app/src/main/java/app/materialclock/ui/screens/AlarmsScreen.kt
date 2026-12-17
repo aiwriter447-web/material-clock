@@ -404,7 +404,12 @@ fun AlarmsScreen(
 private val GROUP_SECTION_PADDING_H = 2.dp
 private val GROUP_CARD_GAP = 12.dp
 private val GROUP_CARD_PADDING_H = 14.dp
-private val GROUP_CARD_PADDING_V = 12.dp
+private val GROUP_CARD_PADDING_V = 10.dp
+private val GROUP_ICON_SIZE = 38.dp
+
+// The springy press every card has: it dips and bounces back (like the stopwatch buttons).
+private val PressJellySpring = spring<Float>(dampingRatio = 0.5f, stiffness = 480f)
+private const val PRESSED_SCALE = 0.92f
 
 // Group cards are full pills: the corner is bigger than half the height, so it rounds completely.
 private val GROUP_CARD_CORNER = 100.dp
@@ -477,11 +482,8 @@ private fun GroupCard(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.74f,
-            stiffness = 440f
-        ),
+        targetValue = if (isPressed) PRESSED_SCALE else 1f,
+        animationSpec = PressJellySpring,
         label = "groupScale"
     )
 
@@ -547,17 +549,9 @@ private fun GroupCard(
     val iconVector =
         if (checked) Icons.Rounded.Alarm else Icons.Rounded.AlarmOff
 
-    val pillBorderColor =
-        if (isSelected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-        }
-
     Surface(
         color = container,
         shape = RoundedCornerShape(GROUP_CARD_CORNER),
-        border = BorderStroke(1.dp, pillBorderColor),
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
@@ -588,7 +582,7 @@ private fun GroupCard(
             Surface(
                 shape = CircleShape,
                 color = iconBackground,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(GROUP_ICON_SIZE)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -616,7 +610,7 @@ private fun GroupCard(
                             imageVector = targetIcon,
                             contentDescription = null,
                             tint = iconTint,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -717,11 +711,8 @@ private fun AlarmRow(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.93f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.74f,
-            stiffness = 440f
-        ),
+        targetValue = if (isPressed) PRESSED_SCALE else 1f,
+        animationSpec = PressJellySpring,
         label = "rowScale"
     )
 
