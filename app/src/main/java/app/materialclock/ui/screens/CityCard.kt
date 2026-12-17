@@ -11,12 +11,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,21 +52,26 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
-// The same corner as an alarm card, and a little taller.
-private val CITY_CARD_MIN_HEIGHT = 128.dp
+// The very same size and corner as an alarm card (116 dp tall, 28 dp corner).
+private val CITY_CARD_HEIGHT = 116.dp
 private val CITY_CARD_CORNER = 28.dp
 
-// How much of the card is solid. The rest lets the dotted map behind the list show through.
-private const val CITY_CARD_OPACITY = 0.52f
+// 33% see-through: the card is 67% solid, and the map shows through the rest.
+private const val CITY_CARD_OPACITY = 0.67f
+
+// The same springy press the stopwatch and timer buttons have.
+private val CityJellySpring = spring<Float>(dampingRatio = 0.5f, stiffness = 480f)
 
 /**
- * One city, laid out in three clear places:
+ * One city:
  *
- *  - top left, the city's name; top right, a round sun or moon badge for day or night there;
- *  - bottom left, the time there, large;
- *  - bottom right, the country with its UTC offset, and how far ahead of or behind home it is.
+ *  - top left, its name; top right, a round sun or moon badge for day or night there;
+ *  - bottom left, the time there;
+ *  - bottom right, the country and how far ahead of or behind home it is.
  *
- * The card is see-through, so the map shows faintly behind it.
+ * The details on the right glide like a headline whenever they are too long to fit (which is
+ * common when the time shows seconds), so nothing is ever cut off. There is no outline: the card
+ * is a plain see-through shape.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -90,11 +94,8 @@ fun CityCard(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.93f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = CityJellySpring,
         label = "cityCardScale"
     )
 
@@ -126,7 +127,7 @@ fun CityCard(
         label = "cityCardSoftInk"
     )
 
-    // The round badge, like the sun and moon badges of a weather card: warm for day, cool for night.
+    // The round badge: warm for day, cool for night.
     val badgeColor = if (night) {
         if (darkTheme) Color(0xFF2B3552) else Color(0xFFDDE4F5)
     } else {
@@ -165,19 +166,22 @@ fun CityCard(
         }
         "${parts.joinToString(" ")} $direction"
     }
-    val placeString = "${city.country.ifBlank { city.region }} \u2022 ${city.utcCode(nowUtcMillis)}"
+    val countryString = city.country.ifBlank { city.region }
+
+    // With seconds the time is longer, so it is set a little smaller and the details get more room.
+    val timeStyle = if (showSeconds) {
+        MaterialTheme.typography.headlineMedium
+    } else {
+        MaterialTheme.typography.headlineLarge
+    }
 
     Surface(
         color = containerColor,
         shape = RoundedCornerShape(CITY_CARD_CORNER),
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        ),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .heightIn(min = CITY_CARD_MIN_HEIGHT)
+            .heightIn(min = CITY_CARD_HEIGHT)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -192,7 +196,7 @@ fun CityCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 22.dp, end = 18.dp, top = 14.dp, bottom = 14.dp),
+                .padding(start = 22.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
         ) {
             // Top: the name, and the day or night badge.
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -224,9 +228,9 @@ fun CityCard(
                 Surface(
                     shape = CircleShape,
                     color = badgeColor,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp)) {
                         AnimatedContent(
                             targetState = night,
                             transitionSpec = {
@@ -239,25 +243,24 @@ fun CityCard(
                                 imageVector = if (isNight) Icons.Outlined.Bedtime else Icons.Outlined.LightMode,
                                 contentDescription = if (isNight) "Night" else "Day",
                                 tint = badgeIconColor,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(4.dp))
 
             // Bottom: the time on the left, the details on the right.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = timeOnly,
-                        style = MaterialTheme.typography.displaySmall.copy(
+                        style = timeStyle.copy(
                             fontWeight = FontWeight.Medium,
                             fontFeatureSettings = "tnum"
                         ),
@@ -273,36 +276,47 @@ fun CityCard(
                             color = inkColor,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.padding(bottom = 6.dp)
+                            modifier = Modifier.padding(bottom = 4.dp)
                         )
                     }
                 }
 
-                Spacer(Modifier.width(12.dp))
-
+                // Both lines are right-aligned when they fit, and glide like a headline when not.
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .padding(bottom = 4.dp),
+                        .weight(1f)
+                        .padding(start = 14.dp, bottom = 2.dp),
                     horizontalAlignment = Alignment.End,
                 ) {
-                    Text(
-                        text = placeString,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = softInkColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                    )
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        Text(
+                            text = countryString,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = softInkColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.basicMarquee(
+                                iterations = Int.MAX_VALUE,
+                                velocity = 30.dp
+                            )
+                        )
+                    }
                     Spacer(Modifier.size(2.dp))
-                    Text(
-                        text = diffString,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isSelected) inkColor else MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                    )
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        Text(
+                            text = diffString,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) inkColor else MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.basicMarquee(
+                                iterations = Int.MAX_VALUE,
+                                velocity = 30.dp
+                            )
+                        )
+                    }
                 }
             }
         }
