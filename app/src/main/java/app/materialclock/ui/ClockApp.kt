@@ -603,7 +603,7 @@ fun ClockApp(
                                         settings = settings.world,
                                         onSelectionChange = { selectionActive = it },
                                         onRemove = { city ->
-                                            vm.removeCity(city.zone)
+                                            vm.removeCity(city.key)
                                             scope.launch {
                                                 val r = snackbar.showSnackbar(
                                                     message = "Removed ${city.city}",
@@ -616,7 +616,7 @@ fun ClockApp(
                                             }
                                         },
                                         onTogglePin = { city ->
-                                            vm.togglePinCity(city.zone)
+                                            vm.togglePinCity(city.key)
                                         },
                                         onDeleteSelected = vm::deleteSelectedCities,
                                         contentPadding = edgeToEdgeWithFab,
