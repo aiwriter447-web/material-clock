@@ -951,9 +951,10 @@ private fun AlarmInToast(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val container = if (light) Color(0xFFCBF3C6) else Color(0xFF1F4A25)
-    val content = if (light) Color(0xFF2A5A2B) else Color(0xFFC9F0C3)
+    // The theme's (or the wallpaper's) own accent colour, so the pill follows the app's colours
+    // and stands apart from the cards and the dock, which use the lighter container colours.
+    val container = MaterialTheme.colorScheme.tertiary
+    val content = MaterialTheme.colorScheme.onTertiary
 
     AnimatedVisibility(
         visible = visible,
