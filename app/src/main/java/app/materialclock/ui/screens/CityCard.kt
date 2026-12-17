@@ -56,8 +56,8 @@ import java.util.Locale
 private val CITY_CARD_HEIGHT = 116.dp
 private val CITY_CARD_CORNER = 28.dp
 
-// 33% see-through: the card is 67% solid, and the map shows through the rest.
-private const val CITY_CARD_OPACITY = 0.67f
+// 24% see-through: the card is 76% solid, and the map shows through the rest.
+private const val CITY_CARD_OPACITY = 0.76f
 
 // The same springy press the stopwatch and timer buttons have.
 private val CityJellySpring = spring<Float>(dampingRatio = 0.5f, stiffness = 480f)
