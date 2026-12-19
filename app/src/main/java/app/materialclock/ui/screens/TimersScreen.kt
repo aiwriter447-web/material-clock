@@ -266,7 +266,7 @@ private fun JellyAction(
     }
 }
 
-/* ── Static centered preset hint (matching Pic 2) ─────────────────────────────────────────────── */
+/* ── Static centered preset hint (Pic 2 layout) ──────────────────────────────────────────────── */
 
 @Composable
 private fun PresetHintLabel(text: String, modifier: Modifier = Modifier) {
@@ -743,7 +743,6 @@ private fun PresetChip(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // A little larger than before, so the name and the length are easier to read.
             Text(
                 text = preset.name,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
