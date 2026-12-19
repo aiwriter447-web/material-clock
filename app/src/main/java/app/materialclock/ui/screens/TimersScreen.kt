@@ -3,8 +3,10 @@ package app.materialclock.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -73,7 +75,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,6 +87,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -90,6 +97,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -101,26 +109,20 @@ import app.materialclock.ui.theme.ClockFace
 import app.materialclock.ui.theme.Numerals
 import java.time.Duration
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val RING_SIZE_DP = 300
-
-// Height of the Pause and +10s buttons (not the Start and Cancel pills).
 private val BUTTON_VERTICAL_HEIGHT = 64.dp
-
-// Start and Cancel are the very same pill the stopwatch's Start uses: 64 dp tall, and as wide as
-// its text and icon plus 48 dp on each side.
 private val PILL_HEIGHT = 64.dp
 private val PILL_PADDING_H = 48.dp
 
-// Living Flow - Fluid Motion spring bounce matching StopwatchScreen
 private val TimerJellySpring = spring<Float>(
     dampingRatio = 0.44f,
     stiffness = 520f
 )
 
 private const val PRESET_HINT = "Long press a preset to edit it !"
-
 private val EXCLUDED_PRESET_NAMES = setOf("study", "sport", "sports", "sleep")
 
 private val DEFAULT_TIMER_PRESETS = listOf(
@@ -131,6 +133,10 @@ private val DEFAULT_TIMER_PRESETS = listOf(
     TimerPreset(5L, "Workout", 45 * 60),
     TimerPreset(6L, "Deep Work", 50 * 60),
 )
+
+// Balanced picker dimensions (between original 32dp and overcorrected 40dp)
+private val PICKER_CAP_HEIGHT = 35.dp
+private val PICKER_ITEM_HEIGHT = 64.dp
 
 @Composable
 fun TimersScreen(
@@ -151,7 +157,6 @@ fun TimersScreen(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    // Living Flow - Fluid Motion: Direction-Aware Shared Axis (Y) Glide Transition
     AnimatedContent(
         targetState = timer != null,
         transitionSpec = {
@@ -207,8 +212,6 @@ fun TimersScreen(
         }
     }
 }
-
-/* ── Jelly press (the same bounce, haptic and breathing the stopwatch buttons have) ──────────── */
 
 @Composable
 private fun JellyAction(
@@ -266,22 +269,71 @@ private fun JellyAction(
     }
 }
 
-/* ── Static centered preset hint (Pic 2 layout) ──────────────────────────────────────────────── */
-
 @Composable
-private fun PresetHintLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.fillMaxWidth()
-    )
-}
+private fun PresetHintTicker(text: String, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.titleSmall
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+    val velocityPxPerSec = with(density) { 36.dp.toPx() }
+    val gapPx = with(density) { 56.dp.toPx() }
 
-/* ── Setting Display ─────────────────────────────────────────────────────────────────────────── */
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val fade = (28.dp.toPx() / size.width).coerceIn(0f, 0.5f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        fade to Color.Black,
+                        1f - fade to Color.Black,
+                        1f to Color.Transparent
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    ) {
+        var textWidthPx by remember(text) { mutableStateOf(0f) }
+        val phase = remember(text) { Animatable(0f) }
+
+        LaunchedEffect(text, textWidthPx) {
+            if (textWidthPx <= 0f) return@LaunchedEffect
+            val durationMs = (((textWidthPx + gapPx) / velocityPxPerSec) * 1000f)
+                .toInt()
+                .coerceAtLeast(2000)
+            while (isActive) {
+                phase.snapTo(0f)
+                phase.animateTo(1f, tween(durationMillis = durationMs, easing = LinearEasing))
+            }
+        }
+
+        SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { constraints ->
+            val copies = (0 until 5).map { k ->
+                subcompose("hint$k") {
+                    Text(
+                        text = text,
+                        style = style,
+                        color = color,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }.first().measure(Constraints())
+            }
+            val first = copies.first()
+            if (textWidthPx != first.width.toFloat()) textWidthPx = first.width.toFloat()
+            val cycle = first.width + gapPx
+
+            layout(constraints.maxWidth, first.height) {
+                val shift = -phase.value * cycle
+                copies.forEachIndexed { k, placeable ->
+                    placeable.placeRelative((shift + k * cycle).toInt(), 0)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SetTimer(
@@ -314,9 +366,9 @@ private fun SetTimer(
     val scope = rememberCoroutineScope()
     var isStarting by remember { mutableStateOf(false) }
 
-    // The two dots between hours, minutes and seconds are always lit, in the same colour as the
-    // chosen numbers.
     val colonColor = MaterialTheme.colorScheme.primary
+    // Back to original colon style so it matches picker digits
+    val colonStyle = MaterialTheme.typography.displayMedium
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val setTop = contentPadding.calculateTopPadding()
@@ -372,10 +424,11 @@ private fun SetTimer(
 
             Spacer(Modifier.height(8.dp))
 
+            // Balanced picker container height: 64dp * 3 = 192dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp),
+                    .height(192.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -421,7 +474,7 @@ private fun SetTimer(
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = MaterialTheme.typography.displayMedium,
+                            style = colonStyle,
                             color = colonColor,
                             modifier = Modifier.offset(y = (-4).dp)
                         )
@@ -430,7 +483,7 @@ private fun SetTimer(
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = MaterialTheme.typography.displayMedium,
+                            style = colonStyle,
                             color = colonColor,
                             modifier = Modifier.offset(y = (-4).dp)
                         )
@@ -450,7 +503,7 @@ private fun SetTimer(
 
             Spacer(Modifier.height(14.dp))
 
-            PresetHintLabel(
+            PresetHintTicker(
                 text = PRESET_HINT,
                 modifier = Modifier.padding(horizontal = if (compactPresets) 12.dp else 24.dp)
             )
@@ -562,6 +615,7 @@ private fun SetTimer(
 
                 wheelsBlock()
 
+                // Restored original generous gaps
                 Spacer(Modifier.height(34.dp))
 
                 presetsBlock(false)
@@ -603,7 +657,7 @@ private fun InfiniteWheelPicker(
         onValueChange(actualValue)
     }
 
-    val itemHeight = 60.dp
+    val itemHeight = PICKER_ITEM_HEIGHT
 
     LazyColumn(
         state = listState,
@@ -650,7 +704,7 @@ private fun InfiniteWheelPicker(
                 ) {
                     Numerals(
                         text = "%02d".format(actualValue),
-                        capHeight = 32.dp,
+                        capHeight = PICKER_CAP_HEIGHT,
                         color = animatedColor,
                         width = ClockFace.TIMER_WIDTH,
                         weight = ClockFace.TIMER_WEIGHT,
@@ -705,7 +759,6 @@ private fun PresetChip(
     onLongClick: () -> Unit,
     compact: Boolean = false
 ) {
-    // The length is written as hours:minutes:seconds, e.g. 00:05:00.
     val timeLabel = "%02d:%02d:%02d".format(
         preset.totalSeconds / 3600,
         (preset.totalSeconds % 3600) / 60,
@@ -721,12 +774,15 @@ private fun PresetChip(
         label = "presetChipScale"
     )
 
+    // Restored plump pill feel: 6dp vertical padding, 54dp min height
+    val verticalPadding = if (compact) 5.dp else 6.dp
+
     Surface(
         shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier
             .width(chipWidth)
-            .heightIn(min = if (compact) 50.dp else 58.dp)
+            .heightIn(min = if (compact) 50.dp else 54.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -739,7 +795,7 @@ private fun PresetChip(
             ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = verticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -773,7 +829,7 @@ private fun PresetChip(
     }
 }
 
-/* ── Running View ───────────────────────────────────────────────────────────────────────────────────── */
+/* ── Running View (unchanged original) ───────────────────────────────────────────────────────── */
 
 @Composable
 private fun RunningTimer(
@@ -893,7 +949,7 @@ private fun RunningTimer(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.clearAndSetSemantics {
-                                contentDescription = "Ends at `$targetString"
+                                contentDescription = "Ends at $targetString"
                             }
                         )
                     }
@@ -933,7 +989,6 @@ private fun RunningTimer(
 
             Spacer(Modifier.height(12.dp))
 
-            // Cancel is the very same pill as Start: same height, same width, same shape.
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 JellyAction(
                     onClick = {
