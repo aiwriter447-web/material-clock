@@ -141,6 +141,10 @@ private val DEFAULT_TIMER_PRESETS = listOf(
     TimerPreset(6L, "Deep Work", 50 * 60),
 )
 
+// ── FIX 1: Picker dimensions (Pic 2 = bigger digits) ─────────────────────────────────────────
+private val PICKER_CAP_HEIGHT = 40.dp
+private val PICKER_ITEM_HEIGHT = 72.dp
+
 @Composable
 fun TimersScreen(
     timer: ClockTimer?,
@@ -381,6 +385,9 @@ private fun SetTimer(
     // chosen numbers.
     val colonColor = MaterialTheme.colorScheme.primary
 
+    // FIX 2: Colon scales with the bigger picker digits (Pic 2)
+    val colonStyle = MaterialTheme.typography.displayLarge
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val setTop = contentPadding.calculateTopPadding()
         val setBottom = contentPadding.calculateBottomPadding() + 16.dp
@@ -435,10 +442,11 @@ private fun SetTimer(
 
             Spacer(Modifier.height(8.dp))
 
+            // FIX 1 (cont.): picker container height now scales with bigger item height
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp),
+                    .height(PICKER_ITEM_HEIGHT * 3),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -484,18 +492,18 @@ private fun SetTimer(
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = MaterialTheme.typography.displayMedium,
+                            style = colonStyle,
                             color = colonColor,
-                            modifier = Modifier.offset(y = (-4).dp)
+                            modifier = Modifier.offset(y = (-5).dp)
                         )
                     }
                     Spacer(Modifier.weight(1f))
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = MaterialTheme.typography.displayMedium,
+                            style = colonStyle,
                             color = colonColor,
-                            modifier = Modifier.offset(y = (-4).dp)
+                            modifier = Modifier.offset(y = (-5).dp)
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -625,11 +633,11 @@ private fun SetTimer(
 
                 wheelsBlock()
 
-                Spacer(Modifier.height(34.dp))
+                Spacer(Modifier.height(28.dp))
 
                 presetsBlock(false)
 
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(24.dp))
 
                 startBlock()
 
@@ -666,7 +674,8 @@ private fun InfiniteWheelPicker(
         onValueChange(actualValue)
     }
 
-    val itemHeight = 60.dp
+    // FIX 1 (cont.): use the bigger item height
+    val itemHeight = PICKER_ITEM_HEIGHT
 
     LazyColumn(
         state = listState,
@@ -711,9 +720,10 @@ private fun InfiniteWheelPicker(
                         scaleY = animatedScale
                     }
                 ) {
+                    // FIX 1 (cont.): bigger picker digits (Pic 2)
                     Numerals(
                         text = "%02d".format(actualValue),
-                        capHeight = 32.dp,
+                        capHeight = PICKER_CAP_HEIGHT,
                         color = animatedColor,
                         width = ClockFace.TIMER_WIDTH,
                         weight = ClockFace.TIMER_WEIGHT,
@@ -784,12 +794,15 @@ private fun PresetChip(
         label = "presetChipScale"
     )
 
+    // FIX 3: compact preset pills like Pic 2 (Nap 00:30:00 balanced)
+    val verticalPadding = if (compact) 3.dp else 4.dp
+
     Surface(
         shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier
             .width(chipWidth)
-            .heightIn(min = if (compact) 50.dp else 58.dp)
+            .heightIn(min = if (compact) 46.dp else 50.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -802,11 +815,10 @@ private fun PresetChip(
             ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = verticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // A little larger than before, so the name and the length are easier to read.
             Text(
                 text = preset.name,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
@@ -818,7 +830,7 @@ private fun PresetChip(
                     velocity = 30.dp
                 )
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(1.dp))
             Text(
                 text = timeLabel,
                 style = MaterialTheme.typography.titleMedium.copy(
