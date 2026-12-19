@@ -117,6 +117,10 @@ private val BUTTON_VERTICAL_HEIGHT = 64.dp
 private val PILL_HEIGHT = 64.dp
 private val PILL_PADDING_H = 48.dp
 
+// Cancel pill on active timer screen: 25% larger than the standard pill
+private val CANCEL_PILL_HEIGHT = 80.dp
+private val CANCEL_PILL_PADDING_H = 60.dp
+
 private val TimerJellySpring = spring<Float>(
     dampingRatio = 0.44f,
     stiffness = 520f
@@ -134,9 +138,9 @@ private val DEFAULT_TIMER_PRESETS = listOf(
     TimerPreset(6L, "Deep Work", 50 * 60),
 )
 
-// Balanced picker dimensions (between original 32dp and overcorrected 40dp)
-private val PICKER_CAP_HEIGHT = 35.dp
-private val PICKER_ITEM_HEIGHT = 64.dp
+// Slightly increased picker dimensions
+private val PICKER_CAP_HEIGHT = 38.dp
+private val PICKER_ITEM_HEIGHT = 68.dp
 
 @Composable
 fun TimersScreen(
@@ -367,7 +371,6 @@ private fun SetTimer(
     var isStarting by remember { mutableStateOf(false) }
 
     val colonColor = MaterialTheme.colorScheme.primary
-    // Back to original colon style so it matches picker digits
     val colonStyle = MaterialTheme.typography.displayMedium
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -383,8 +386,8 @@ private fun SetTimer(
                 verticalAlignment = Alignment.Bottom
             ) {
                 val labelStyle = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 16.sp
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp
                 )
                 val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
 
@@ -422,13 +425,13 @@ private fun SetTimer(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            // Equal top gap between titles and number pickers
+            Spacer(Modifier.height(20.dp))
 
-            // Balanced picker container height: 64dp * 3 = 192dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(192.dp),
+                    .height(PICKER_ITEM_HEIGHT * 3),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -615,8 +618,7 @@ private fun SetTimer(
 
                 wheelsBlock()
 
-                // Restored original generous gaps
-                Spacer(Modifier.height(34.dp))
+                Spacer(Modifier.height(20.dp))
 
                 presetsBlock(false)
 
@@ -774,7 +776,6 @@ private fun PresetChip(
         label = "presetChipScale"
     )
 
-    // Restored plump pill feel: 6dp vertical padding, 54dp min height
     val verticalPadding = if (compact) 5.dp else 6.dp
 
     Surface(
@@ -829,7 +830,7 @@ private fun PresetChip(
     }
 }
 
-/* ── Running View (unchanged original) ───────────────────────────────────────────────────────── */
+/* ── Running View ───────────────────────────────────────────────────────────────────────────────────── */
 
 @Composable
 private fun RunningTimer(
@@ -938,233 +939,3 @@ private fun RunningTimer(
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Rounded.NotificationsActive,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            targetString,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clearAndSetSemantics {
-                                contentDescription = "Ends at $targetString"
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        val buttonsBlock: @Composable () -> Unit = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(Modifier.weight(1f)) {
-                    JellyAction(
-                        onClick = onPauseResume,
-                        hapticType = HapticFeedbackType.LongPress,
-                        pulseActive = running,
-                    ) { triggeredClick ->
-                        PauseResumeButton(running = running, onClick = triggeredClick)
-                    }
-                }
-                Box(Modifier.weight(1f)) {
-                    JellyAction(
-                        onClick = onAddTen,
-                        hapticType = HapticFeedbackType.TextHandleMove,
-                    ) { triggeredClick ->
-                        RunningActionPillButton(
-                            text = "+10s",
-                            icon = Icons.Rounded.Add,
-                            onClick = triggeredClick,
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                JellyAction(
-                    onClick = {
-                        if (isCanceling) return@JellyAction
-                        isCanceling = true
-                        scope.launch {
-                            onCancel()
-                            delay(500)
-                            isCanceling = false
-                        }
-                    },
-                    hapticType = HapticFeedbackType.LongPress,
-                ) { triggeredClick ->
-                    WidePill(
-                        text = "Cancel",
-                        icon = Icons.Rounded.Close,
-                        onClick = triggeredClick,
-                        container = MaterialTheme.colorScheme.surfaceContainer,
-                        content = MaterialTheme.colorScheme.onSurfaceVariant,
-                        height = PILL_HEIGHT,
-                        compact = true,
-                        fillWidth = false,
-                        contentPaddingH = PILL_PADDING_H,
-                    )
-                }
-            }
-        }
-
-        if (wide) {
-            Row(
-                Modifier
-                    .fillMaxSize()
-                    .padding(
-                        top = contentPadding.calculateTopPadding(),
-                        bottom = contentPadding.calculateBottomPadding()
-                    )
-                    .padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ringBlock()
-                }
-                Spacer(Modifier.width(24.dp))
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    buttonsBlock()
-                }
-            }
-        } else {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(
-                        top = contentPadding.calculateTopPadding(),
-                        bottom = contentPadding.calculateBottomPadding()
-                    )
-                    .padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.weight(0.7f))
-
-                ringBlock()
-
-                Spacer(Modifier.weight(0.8f))
-
-                buttonsBlock()
-
-                Spacer(Modifier.height(32.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun PauseResumeButton(running: Boolean, onClick: () -> Unit) {
-    val containerColor by animateColorAsState(
-        targetValue = if (running) {
-            MaterialTheme.colorScheme.errorContainer
-        } else {
-            MaterialTheme.colorScheme.primaryContainer
-        },
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-        label = "pauseResumeContainer"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (running) {
-            MaterialTheme.colorScheme.onErrorContainer
-        } else {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        },
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-        label = "pauseResumeContent"
-    )
-
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .requiredHeight(BUTTON_VERTICAL_HEIGHT)
-    ) {
-        AnimatedContent(
-            targetState = running,
-            transitionSpec = {
-                val slideSpec = spring<IntOffset>(dampingRatio = 0.88f, stiffness = Spring.StiffnessLow)
-                val fadeSpec = tween<Float>(durationMillis = 300, easing = FastOutSlowInEasing)
-                if (targetState) {
-                    (slideInVertically(slideSpec) { it / 2 } + fadeIn(fadeSpec)) togetherWith
-                        (slideOutVertically(slideSpec) { -it / 2 } + fadeOut(fadeSpec))
-                } else {
-                    (slideInVertically(slideSpec) { -it / 2 } + fadeIn(fadeSpec)) togetherWith
-                        (slideOutVertically(slideSpec) { it / 2 } + fadeOut(fadeSpec))
-                }
-            },
-            label = "pauseResumeLabel"
-        ) { isRunning ->
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = if (isRunning) "Pause timer" else "Resume timer"
-                }
-            ) {
-                Icon(
-                    imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (isRunning) "Pause" else "Resume",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RunningActionPillButton(
-    text: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    container: Color,
-    content: Color
-) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = container,
-        contentColor = content,
-        modifier = Modifier
-            .fillMaxWidth()
-            .requiredHeight(BUTTON_VERTICAL_HEIGHT)
-            .clearAndSetSemantics { contentDescription = "$text button" }
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-        }
-    }
-}
