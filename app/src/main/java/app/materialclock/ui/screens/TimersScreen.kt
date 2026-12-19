@@ -3,10 +3,8 @@ package app.materialclock.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -75,11 +73,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -87,7 +81,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -97,7 +90,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -109,7 +101,6 @@ import app.materialclock.ui.theme.ClockFace
 import app.materialclock.ui.theme.Numerals
 import java.time.Duration
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val RING_SIZE_DP = 300
@@ -140,10 +131,6 @@ private val DEFAULT_TIMER_PRESETS = listOf(
     TimerPreset(5L, "Workout", 45 * 60),
     TimerPreset(6L, "Deep Work", 50 * 60),
 )
-
-// ── FIX 1: Picker dimensions (Pic 2 = bigger digits) ─────────────────────────────────────────
-private val PICKER_CAP_HEIGHT = 40.dp
-private val PICKER_ITEM_HEIGHT = 72.dp
 
 @Composable
 fun TimersScreen(
@@ -279,76 +266,22 @@ private fun JellyAction(
     }
 }
 
-/* ── The hint under the presets: a line that keeps gliding, like the live headline ─────────────── */
+/* ── Static centered preset hint (matching Pic 2) ─────────────────────────────────────────────── */
 
 @Composable
-private fun PresetHintTicker(text: String, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    val style = MaterialTheme.typography.titleSmall
-    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-    val velocityPxPerSec = with(density) { 36.dp.toPx() }
-    val gapPx = with(density) { 56.dp.toPx() }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val fade = (28.dp.toPx() / size.width).coerceIn(0f, 0.5f)
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        fade to Color.Black,
-                        1f - fade to Color.Black,
-                        1f to Color.Transparent
-                    ),
-                    blendMode = BlendMode.DstIn
-                )
-            }
-    ) {
-        var textWidthPx by remember(text) { mutableStateOf(0f) }
-        val phase = remember(text) { Animatable(0f) }
-
-        LaunchedEffect(text, textWidthPx) {
-            if (textWidthPx <= 0f) return@LaunchedEffect
-            val durationMs = (((textWidthPx + gapPx) / velocityPxPerSec) * 1000f)
-                .toInt()
-                .coerceAtLeast(2000)
-            while (isActive) {
-                phase.snapTo(0f)
-                phase.animateTo(1f, tween(durationMillis = durationMs, easing = LinearEasing))
-            }
-        }
-
-        SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { constraints ->
-            // Several copies, one after the other, so the line never has a gap in it.
-            val copies = (0 until 5).map { k ->
-                subcompose("hint$k") {
-                    Text(
-                        text = text,
-                        style = style,
-                        color = color,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }.first().measure(Constraints())
-            }
-            val first = copies.first()
-            if (textWidthPx != first.width.toFloat()) textWidthPx = first.width.toFloat()
-            val cycle = first.width + gapPx
-
-            layout(constraints.maxWidth, first.height) {
-                val shift = -phase.value * cycle
-                copies.forEachIndexed { k, placeable ->
-                    placeable.placeRelative((shift + k * cycle).toInt(), 0)
-                }
-            }
-        }
-    }
+private fun PresetHintLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
-/* ── Setting Display ─────────────────────────────────────────────────────────────────────────────────── */
+/* ── Setting Display ─────────────────────────────────────────────────────────────────────────── */
 
 @Composable
 private fun SetTimer(
@@ -384,9 +317,6 @@ private fun SetTimer(
     // The two dots between hours, minutes and seconds are always lit, in the same colour as the
     // chosen numbers.
     val colonColor = MaterialTheme.colorScheme.primary
-
-    // FIX 2: Colon scales with the bigger picker digits (Pic 2)
-    val colonStyle = MaterialTheme.typography.displayLarge
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val setTop = contentPadding.calculateTopPadding()
@@ -442,11 +372,10 @@ private fun SetTimer(
 
             Spacer(Modifier.height(8.dp))
 
-            // FIX 1 (cont.): picker container height now scales with bigger item height
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(PICKER_ITEM_HEIGHT * 3),
+                    .height(180.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -492,18 +421,18 @@ private fun SetTimer(
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = colonStyle,
+                            style = MaterialTheme.typography.displayMedium,
                             color = colonColor,
-                            modifier = Modifier.offset(y = (-5).dp)
+                            modifier = Modifier.offset(y = (-4).dp)
                         )
                     }
                     Spacer(Modifier.weight(1f))
                     Box(modifier = Modifier.width(22.dp), contentAlignment = Alignment.Center) {
                         Text(
                             ":",
-                            style = colonStyle,
+                            style = MaterialTheme.typography.displayMedium,
                             color = colonColor,
-                            modifier = Modifier.offset(y = (-5).dp)
+                            modifier = Modifier.offset(y = (-4).dp)
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -521,7 +450,7 @@ private fun SetTimer(
 
             Spacer(Modifier.height(14.dp))
 
-            PresetHintTicker(
+            PresetHintLabel(
                 text = PRESET_HINT,
                 modifier = Modifier.padding(horizontal = if (compactPresets) 12.dp else 24.dp)
             )
@@ -633,11 +562,11 @@ private fun SetTimer(
 
                 wheelsBlock()
 
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(34.dp))
 
                 presetsBlock(false)
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(28.dp))
 
                 startBlock()
 
@@ -674,8 +603,7 @@ private fun InfiniteWheelPicker(
         onValueChange(actualValue)
     }
 
-    // FIX 1 (cont.): use the bigger item height
-    val itemHeight = PICKER_ITEM_HEIGHT
+    val itemHeight = 60.dp
 
     LazyColumn(
         state = listState,
@@ -720,10 +648,9 @@ private fun InfiniteWheelPicker(
                         scaleY = animatedScale
                     }
                 ) {
-                    // FIX 1 (cont.): bigger picker digits (Pic 2)
                     Numerals(
                         text = "%02d".format(actualValue),
-                        capHeight = PICKER_CAP_HEIGHT,
+                        capHeight = 32.dp,
                         color = animatedColor,
                         width = ClockFace.TIMER_WIDTH,
                         weight = ClockFace.TIMER_WEIGHT,
@@ -794,15 +721,12 @@ private fun PresetChip(
         label = "presetChipScale"
     )
 
-    // FIX 3: compact preset pills like Pic 2 (Nap 00:30:00 balanced)
-    val verticalPadding = if (compact) 3.dp else 4.dp
-
     Surface(
         shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier
             .width(chipWidth)
-            .heightIn(min = if (compact) 46.dp else 50.dp)
+            .heightIn(min = if (compact) 50.dp else 58.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -815,10 +739,11 @@ private fun PresetChip(
             ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = verticalPadding),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            // A little larger than before, so the name and the length are easier to read.
             Text(
                 text = preset.name,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
@@ -830,7 +755,7 @@ private fun PresetChip(
                     velocity = 30.dp
                 )
             )
-            Spacer(Modifier.height(1.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = timeLabel,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -969,7 +894,7 @@ private fun RunningTimer(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.clearAndSetSemantics {
-                                contentDescription = "Ends at $targetString"
+                                contentDescription = "Ends at `$targetString"
                             }
                         )
                     }
