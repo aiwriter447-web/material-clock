@@ -26,13 +26,62 @@
                 android:hand_hour="@drawable/wp_hand_hour"
                 android:hand_minute="@drawable/wp_hand_minute"
                 android:hand_second="@drawable/wp_hand_second" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="20.2dp"
+                android:translationY="-0.0dp"
+                android:text="3"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="9sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="0.0dp"
+                android:translationY="20.2dp"
+                android:text="6"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="9sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="-20.2dp"
+                android:translationY="0.0dp"
+                android:text="9"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="9sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="-0.0dp"
+                android:translationY="-20.2dp"
+                android:text="12"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="9sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+
         </FrameLayout>
         <TextClock
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:format12Hour="EEE,'&#10;'d MMM"
             android:format24Hour="EEE,'&#10;'d MMM"
-            android:textColor="@color/wp_on_surface"
+            android:textColor="@color/wp_tonal_ink"
             android:textSize="17sp"
             android:fontFamily="@font/google_sans_flex_family"
             android:textFontWeight="700"
