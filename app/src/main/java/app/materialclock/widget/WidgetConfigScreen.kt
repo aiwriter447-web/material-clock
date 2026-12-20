@@ -169,6 +169,17 @@ fun WidgetConfigScreen(
             Column {
             Preview(config, settings, Modifier.padding(horizontal = 24.dp))
 
+            // Fixed under the preview, so the effect of the slider is seen at once.
+            OpacitySlider(
+                "Background opacity",
+                if (config.faceFill == FaceFill.NONE) 0f else config.backgroundOpacity,
+            ) {
+                config = config.copy(
+                    backgroundOpacity = it,
+                    faceFill = if (it <= 0.01f) FaceFill.NONE else FaceFill.CONTAINER,
+                )
+            }
+
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 // Shapes, hands and palettes are carousels of *rendered* thumbnails; everything
                 // else is a connected button group. The cut is at five options, because below
@@ -180,16 +191,6 @@ fun WidgetConfigScreen(
                         { it.label },
                     ) { config = config.copy(pillOrientation = it) }
                 }
-                OpacitySlider(
-                    "Background opacity",
-                    if (config.faceFill == FaceFill.NONE) 0f else config.backgroundOpacity,
-                ) {
-                    config = config.copy(
-                        backgroundOpacity = it,
-                        faceFill = if (it <= 0.01f) FaceFill.NONE else FaceFill.CONTAINER,
-                    )
-                }
-
                 HandCarousel("Hour hand", config.hourHand, settings, config,
                     DialGeometry.HOUR_LENGTH, DialGeometry.HOUR_WIDTH, DialGeometry.HOUR_TAIL,
                     { it.hourHand }) {
@@ -878,6 +879,19 @@ private fun DigitalEditor(
             )
         }
 
+        // Fixed under the preview, so the effect of the slider is seen at once.
+        OpacitySlider(
+            "Background opacity",
+            if (config.background == WidgetBackground.NONE) 0f else config.backgroundOpacity,
+        ) {
+            onChange(
+                config.copy(
+                    backgroundOpacity = it,
+                    background = if (it <= 0.01f) WidgetBackground.NONE else WidgetBackground.FILLED,
+                ),
+            )
+        }
+
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             SwitchRow(
                 title = "Show seconds",
@@ -890,17 +904,6 @@ private fun DigitalEditor(
                 checked = config.digitalDate,
                 onChange = { onChange(config.copy(digitalDate = it)) },
             )
-            OpacitySlider(
-                "Background opacity",
-                if (config.background == WidgetBackground.NONE) 0f else config.backgroundOpacity,
-            ) {
-                onChange(
-                    config.copy(
-                        backgroundOpacity = it,
-                        background = if (it <= 0.01f) WidgetBackground.NONE else WidgetBackground.FILLED,
-                    ),
-                )
-            }
             OptionGroup("Light or dark", config.appearance, WidgetAppearance.entries, { it.label }) {
                 onChange(config.copy(appearance = it))
             }
