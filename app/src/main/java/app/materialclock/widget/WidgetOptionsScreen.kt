@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +64,8 @@ enum class WidgetOptionsKind { WORLD, ALARM }
  */
 @Composable
 fun WidgetOptionsScreen(
+    widgetWidthDp: Int,
+    widgetHeightDp: Int,
     kind: WidgetOptionsKind,
     initial: WidgetConfig,
     settings: ClockSettings,
@@ -82,23 +85,25 @@ fun WidgetOptionsScreen(
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
             )
 
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                LivePreview(kind, config, settings, cities, alarms)
+            // The preview and the opacity slider stay put at the top, so a change is seen the
+            // moment it is made, whatever has been scrolled to below.
+            LivePreview(kind, config, settings, cities, alarms, widgetWidthDp, widgetHeightDp)
+            OpacitySlider(
+                "Background opacity",
+                if (config.background == WidgetBackground.NONE) 0f else config.backgroundOpacity,
+            ) {
+                config = config.copy(
+                    backgroundOpacity = it,
+                    background = if (it <= 0.01f) WidgetBackground.NONE else WidgetBackground.FILLED,
+                )
+            }
 
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 when (kind) {
                     WidgetOptionsKind.WORLD -> CityChoices(config, settings, cities) { config = it }
                     WidgetOptionsKind.ALARM -> AlarmChoices(config, alarms) { config = it }
                 }
 
-                OpacitySlider(
-                    "Background opacity",
-                    if (config.background == WidgetBackground.NONE) 0f else config.backgroundOpacity,
-                ) {
-                    config = config.copy(
-                        backgroundOpacity = it,
-                        background = if (it <= 0.01f) WidgetBackground.NONE else WidgetBackground.FILLED,
-                    )
-                }
                 OptionGroup("Light or dark", config.appearance, WidgetAppearance.entries, { it.label }) {
                     config = config.copy(appearance = it)
                 }
@@ -129,9 +134,9 @@ fun WidgetOptionsScreen(
 }
 
 /**
- * The widget, live, as it will look: the same drawing code the home screen uses, shown at two
- * sizes (wide and square) on a plain backdrop, so a transparent background can be judged too.
- * It redraws whenever anything on the screen changes.
+ * The widget, live, as it will look: the same drawing code the home screen uses, at the size of
+ * the widget being edited (not at other sizes), on a plain backdrop so a transparent background
+ * can be judged too. It redraws whenever anything on the screen changes.
  */
 @Composable
 private fun LivePreview(
@@ -140,32 +145,45 @@ private fun LivePreview(
     settings: ClockSettings,
     cities: List<WorldCity>,
     alarms: List<Alarm>,
+    widgetWidthDp: Int,
+    widgetHeightDp: Int,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val wideW = 300.dp
-    val wideH = 110.dp
-    val squareSide = 150.dp
 
-    val wide = remember(kind, config, settings, cities, alarms) {
-        previewViews(context, kind, config, settings, cities, alarms, with(density) { wideW.roundToPx() }, with(density) { wideH.roundToPx() })
-    }
-    val square = remember(kind, config, settings, cities, alarms) {
-        previewViews(context, kind, config, settings, cities, alarms, with(density) { squareSide.roundToPx() }, with(density) { squareSide.roundToPx() })
-    }
+    // The size the launcher gave this widget; a typical one if it did not say.
+    val naturalW = if (widgetWidthDp > 40) widgetWidthDp else 250
+    val naturalH = if (widgetHeightDp > 40) widgetHeightDp else 110
 
-    Column(
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF0B6BC0), Color(0xFF45A9EC))))
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-        PreviewHost(wide, wideW, wideH)
-        PreviewHost(square, squareSide, squareSide)
+        // Never wider than the screen, never taller than a third of it: shrunk evenly if needed.
+        val maxW = (maxWidth.value - 32f).coerceAtLeast(120f)
+        val maxH = 190f
+        val fit = minOf(1f, maxW / naturalW, maxH / naturalH)
+        val w = (naturalW * fit).dp
+        val h = (naturalH * fit).dp
+
+        val views = remember(kind, config, settings, cities, alarms, w, h) {
+            previewViews(
+                context, kind, config, settings, cities, alarms,
+                with(density) { w.roundToPx() }, with(density) { h.roundToPx() },
+            )
+        }
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF0B6BC0), Color(0xFF45A9EC))))
+                .padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            PreviewHost(views, w, h)
+        }
     }
 }
 
