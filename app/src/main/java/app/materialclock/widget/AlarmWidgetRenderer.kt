@@ -228,7 +228,7 @@ object AlarmWidgetRenderer {
 
         val scheme = WidgetColours.scheme(context, config, settings)
         val filled = config.background == WidgetBackground.FILLED
-        val bg = WidgetColours.withOpacity(WidgetColours.card(context, config, settings), config.backgroundOpacity)
+        val bg = WidgetColours.withOpacity(scheme.primaryContainer.toArgb(), config.backgroundOpacity)
         // With no card the text sits on the wallpaper, so it uses the plain text colour.
         val fg = if (filled) scheme.onPrimaryContainer.toArgb() else scheme.onSurface.toArgb()
         fun alpha(color: Int, a: Float) = ColorUtils.setAlphaComponent(color, (255 * a).roundToInt())
@@ -272,6 +272,10 @@ object AlarmWidgetRenderer {
 
         // ---- Pieces ----
         fun drawDays(startX: Float, cell: Float, baseline: Float, size: Float) {
+            // Each day the alarm rings on is a small rounded chip holding a dot over the letter;
+            // a day it skips is just a dim letter, with no chip and no dot.
+            val chipW = minOf(size * 1.25f, cell * 0.86f)
+            val chipFill = alpha(scheme.primary.toArgb(), if (on) 0.26f else 0.12f)
             for (i in 0..6) {
                 val cx = startX + cell * (i + 0.5f)
                 val isOn = active[i]
@@ -280,11 +284,17 @@ object AlarmWidgetRenderer {
                     isOn -> alpha(fg, 0.55f)
                     else -> alpha(fg, if (on) 0.45f else 0.3f)
                 }
+                if (isOn) {
+                    val dotY = baseline - size * 1.25f
+                    c.drawRoundRect(
+                        RectF(cx - chipW / 2f, dotY - size * 0.34f, cx + chipW / 2f, baseline + size * 0.30f),
+                        chipW / 2f, chipW / 2f,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = chipFill },
+                    )
+                    c.drawCircle(cx, dotY, size * 0.13f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
+                }
                 val p = paint(col, size, 600)
                 c.drawText(letters[i], cx - p.measureText(letters[i]) / 2f, baseline, p)
-                if (isOn) {
-                    c.drawCircle(cx, baseline - size * 1.25f, size * 0.12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
-                }
             }
         }
 
