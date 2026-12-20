@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -61,7 +62,13 @@ class WidgetOptionsActivity : ComponentActivity() {
             val alarms by store.alarms.collectAsStateWithLifecycle(initialValue = emptyList<Alarm>())
 
             ClockTheme(settings.theme) {
+                // The widget's own size in dp, so the preview shows this widget and no other size.
+                val sizeOptions = remember {
+                    AppWidgetManager.getInstance(this@WidgetOptionsActivity).getAppWidgetOptions(appWidgetId)
+                }
                 WidgetOptionsScreen(
+                    widgetWidthDp = sizeOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
+                    widgetHeightDp = sizeOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0),
                     kind = kind,
                     initial = existing ?: WidgetConfig(),
                     settings = settings,
