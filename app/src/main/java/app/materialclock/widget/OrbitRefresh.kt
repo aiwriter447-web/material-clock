@@ -59,7 +59,12 @@ object OrbitRefresh {
     /** Called when the nudge arrives: redraw, and stop nudging once no Orbit widget is left. */
     suspend fun onTick(context: Context, store: ClockStore) {
         val ids = WidgetProviders.ids(context, WidgetKind.ANALOG)
-        val anyOrbit = ids.any { store.widgetConfigNow(it)?.look == AnalogLook.ORBIT }
+        // Orbit shows the battery; the Ripple's date is part of its second hand's picture.
+        val anyOrbit = ids.any {
+            val c = store.widgetConfigNow(it)
+            c?.look == AnalogLook.ORBIT ||
+                (c?.look == AnalogLook.RIPPLE && c.date != app.materialclock.data.DateMode.NONE)
+        }
         if (!anyOrbit) {
             cancel(context)
             return
