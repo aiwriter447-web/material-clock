@@ -10,14 +10,159 @@
     android:layout_height="match_parent"
     android:padding="0dp">
     <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_width="104dp"
+        android:layout_height="104dp"
+        android:layout_gravity="center">
         <AnalogClock
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:dial="@drawable/wp_dial_ripple"
+            android:layout_width="104dp"
+            android:layout_height="104dp"
+            android:dial="@drawable/wp_dial_round"
             android:hand_hour="@drawable/wp_hand_hour"
             android:hand_minute="@drawable/wp_hand_minute"
             android:hand_second="@drawable/wp_hand_second" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="18.7dp"
+                android:translationY="-32.4dp"
+                android:text="1"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="32.4dp"
+                android:translationY="-18.7dp"
+                android:text="2"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="37.4dp"
+                android:translationY="-0.0dp"
+                android:text="3"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="32.4dp"
+                android:translationY="18.7dp"
+                android:text="4"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="18.7dp"
+                android:translationY="32.4dp"
+                android:text="5"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="0.0dp"
+                android:translationY="37.4dp"
+                android:text="6"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="-18.7dp"
+                android:translationY="32.4dp"
+                android:text="7"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="-32.4dp"
+                android:translationY="18.7dp"
+                android:text="8"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="-37.4dp"
+                android:translationY="0.0dp"
+                android:text="9"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="-32.4dp"
+                android:translationY="-18.7dp"
+                android:text="10"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="-18.7dp"
+                android:translationY="-32.4dp"
+                android:text="11"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:translationX="-0.0dp"
+                android:translationY="-37.4dp"
+                android:text="12"
+                android:textColor="@color/wp_dial_numeral"
+                android:textSize="12sp"
+                android:fontFamily="@font/google_sans_flex_family"
+                android:textFontWeight="800"
+                android:includeFontPadding="false" />
     </FrameLayout>
 </FrameLayout>
