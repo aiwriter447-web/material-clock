@@ -168,6 +168,9 @@ object DigitalRenderer {
         h: Int,
     ): RemoteViews {
         val colours = WidgetColours.resolve(context, config, settings)
+        // Time and date share the card's ink (on a see-through background, the plain text colour).
+        val ink = if (config.background == app.materialclock.data.WidgetBackground.NONE) colours.onFace
+        else WidgetColours.cardInk(context, config, settings)
         val l = layoutFor(context, config, w, h)
         val views = RemoteViews(
             context.packageName,
@@ -189,7 +192,7 @@ object DigitalRenderer {
         // Time. 12-hour and 24-hour patterns are both set; the launcher picks by system setting.
         views.setCharSequence(R.id.digital_time, "setFormat12Hour", timePattern(config, false))
         views.setCharSequence(R.id.digital_time, "setFormat24Hour", timePattern(config, true))
-        views.setTextColor(R.id.digital_time, colours.onFace)
+        views.setTextColor(R.id.digital_time, ink)
         views.setTextViewTextSize(R.id.digital_time, TypedValue.COMPLEX_UNIT_PX, l.timePx)
 
         // AM / PM, small, beside the time. Hidden in 24-hour mode.
@@ -199,7 +202,7 @@ object DigitalRenderer {
             views.setViewVisibility(R.id.digital_ampm, View.VISIBLE)
             views.setCharSequence(R.id.digital_ampm, "setFormat12Hour", "a")
             views.setCharSequence(R.id.digital_ampm, "setFormat24Hour", "a")
-            views.setTextColor(R.id.digital_ampm, colours.onFace)
+            views.setTextColor(R.id.digital_ampm, ink)
             views.setTextViewTextSize(R.id.digital_ampm, TypedValue.COMPLEX_UNIT_PX, l.ampmPx)
             // The gap between the time and AM/PM.
             views.setViewPadding(R.id.digital_ampm, l.gapPx.roundToInt(), if (l.stackLayout) (l.timePx * 0.04f).roundToInt() else 0, 0, 0)
@@ -214,7 +217,7 @@ object DigitalRenderer {
             views.setViewVisibility(R.id.digital_date, View.VISIBLE)
             views.setCharSequence(R.id.digital_date, "setFormat12Hour", pattern)
             views.setCharSequence(R.id.digital_date, "setFormat24Hour", pattern)
-            views.setTextColor(R.id.digital_date, colours.accent)
+            views.setTextColor(R.id.digital_date, ink)
             views.setTextViewTextSize(R.id.digital_date, TypedValue.COMPLEX_UNIT_PX, l.datePx)
         } else {
             views.setViewVisibility(R.id.digital_date, View.GONE)
@@ -241,6 +244,9 @@ object DigitalRenderer {
         h: Int,
     ): Bitmap {
         val colours = WidgetColours.resolve(context, config, settings)
+        // Time and date share the card's ink (on a see-through background, the plain text colour).
+        val ink = if (config.background == app.materialclock.data.WidgetBackground.NONE) colours.onFace
+        else WidgetColours.cardInk(context, config, settings)
         val l = layoutFor(context, config, w, h)
         val bmp = if (config.background == WidgetBackground.NONE) {
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -261,9 +267,9 @@ object DigitalRenderer {
         val timeText = SimpleDateFormat(timePattern(config, l.is24), Locale.getDefault()).format(now)
         val ampmText = if (l.is24) "" else SimpleDateFormat("a", Locale.getDefault()).format(now)
 
-        val timePaint = paint(colours.onFace, l.timePx, 700)
-        val ampmPaint = paint(colours.onFace, l.ampmPx, 700)
-        val datePaint = paint(colours.accent, l.datePx, 600)
+        val timePaint = paint(ink, l.timePx, 700)
+        val ampmPaint = paint(ink, l.ampmPx, 700)
+        val datePaint = paint(ink, l.datePx, 600)
 
         val timeW = timePaint.measureText(timeText)
         val ampmW = if (ampmText.isEmpty()) 0f else ampmPaint.measureText(ampmText)
