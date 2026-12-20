@@ -57,7 +57,9 @@ object ClockWidgetRenderer {
             WidgetRefresh.push(context, manager, appWidgetId) { build(context, config, settings, options) }
 
             // Orbit shows the battery level, which only stays right if the picture is redrawn now and then.
-            if (config.look == AnalogLook.ORBIT) OrbitRefresh.schedule(context)
+            if (config.look == AnalogLook.ORBIT || (config.look == AnalogLook.RIPPLE && config.date != DateMode.NONE)) {
+                OrbitRefresh.schedule(context)
+            }
             Unit
         }
 
@@ -224,7 +226,7 @@ object ClockWidgetRenderer {
         if (orbit) {
             applyOrbitDialHands(views, config, colours, side, left, top, w, h)
         } else {
-            applyHands(views, config, colours, face)
+            applyHands(context, views, config, colours, face)
             applyLook(context, views, config, colours, face, left.toFloat(), top.toFloat(), w, h)
         }
         // The platform's hands must sit over the small dial only.
@@ -253,7 +255,7 @@ object ClockWidgetRenderer {
         views.setViewVisibility(R.id.date, View.VISIBLE)
         views.setCharSequence(R.id.date, "setFormat12Hour", pattern)
         views.setCharSequence(R.id.date, "setFormat24Hour", pattern)
-        views.setTextColor(R.id.date, colours.onFace)
+        views.setTextColor(R.id.date, WidgetColours.cardInk(context, config, settings))
         views.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_PX, size)
         views.setViewPadding(
             R.id.date_slot,
@@ -274,7 +276,7 @@ object ClockWidgetRenderer {
             views.setViewPadding(R.id.pill_time_slot, 0, 0, rightPad.roundToInt(), 0)
             views.setCharSequence(R.id.pill_time, "setFormat12Hour", "h:mm a")
             views.setCharSequence(R.id.pill_time, "setFormat24Hour", "HH:mm")
-            views.setTextColor(R.id.pill_time, colours.onFace)
+            views.setTextColor(R.id.pill_time, WidgetColours.cardInk(context, config, settings))
             views.setTextViewTextSize(R.id.pill_time, TypedValue.COMPLEX_UNIT_PX, timeSize)
         }
 
@@ -305,8 +307,7 @@ object ClockWidgetRenderer {
     ): RemoteViews {
         val orbit = config.look == AnalogLook.ORBIT
         val colours = WidgetColours.resolve(context, config, settings)
-        val dark = WidgetColours.isDark(context, config, settings)
-        val ink = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        val ink = WidgetColours.cardInk(context, config, settings)
 
         val side = (h * 0.80f).roundToInt()
         val top = ((h - side) / 2f).roundToInt()
@@ -318,7 +319,7 @@ object ClockWidgetRenderer {
         val radius = WidgetCorner.radius(w.toFloat(), h.toFloat(), false)
         canvas.drawRoundRect(
             RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WidgetColours.card(dark) },
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WidgetColours.card(context, config, settings) },
         )
         canvas.drawBitmap(face.bitmap, left.toFloat(), top.toFloat(), null)
 
@@ -327,7 +328,7 @@ object ClockWidgetRenderer {
         if (orbit) {
             applyOrbitDialHands(views, config, colours, side, left, top, w, h)
         } else {
-            applyHands(views, config, colours, face)
+            applyHands(context, views, config, colours, face)
             applyLook(context, views, config, colours, face, left.toFloat(), top.toFloat(), w, h)
         }
         views.setViewPadding(
@@ -432,7 +433,7 @@ object ClockWidgetRenderer {
         views.setViewVisibility(R.id.card_time_slot, View.GONE)
         views.setViewVisibility(R.id.card_date_end_slot, View.GONE)
 
-        applyHands(views, config, colours, face)
+        applyHands(context, views, config, colours, face)
         applyLook(context, views, config, colours, face, 0f, 0f, w, h)
 
         // Only the 2x1 capsule (its own code above) and Orbit (a date disc of its own) show a date.
@@ -453,6 +454,7 @@ object ClockWidgetRenderer {
 
     /** The platform's own AnalogClock: dial blank, hands drawn by [HandRenderer]. */
     private fun applyHands(
+        context: Context,
         views: RemoteViews,
         config: WidgetConfig,
         colours: FaceRenderer.Colours,
@@ -494,6 +496,17 @@ object ClockWidgetRenderer {
             // tick, which is the point. The hour and minute hands must be transparent icons
             // instead, because AnalogClock dereferences those without a null check.
             views.setIcon(R.id.hands, "setSecondHand", null)
+        } else if (config.look == AnalogLook.RIPPLE && config.date != DateMode.NONE) {
+            // The Ripple's date rides the rim on its second hand, turning once a minute without
+            // stopping, with the little dot half a circle away.
+            views.setIcon(
+                R.id.hands, "setSecondHand",
+                RippleDateHand.render(
+                    context, colours, face.rMin,
+                    g.secondL, g.secondW,
+                    if (topmost == 2) pinR else 0f,
+                ).toIcon(),
+            )
         } else {
             views.setIcon(
                 R.id.hands, "setSecondHand",
@@ -552,7 +565,7 @@ object ClockWidgetRenderer {
         // Day: the date number on its badge. Ripple: "Sat 22" at the top of the dial (when its
         // date setting is on). Either way a TextClock, so it rolls over at midnight by itself.
         val dayLook = config.look == AnalogLook.DAY
-        val rippleDate = config.look == AnalogLook.RIPPLE && config.date != DateMode.NONE
+        val rippleDate = false // the Ripple's date rides the rim on its second hand (RippleDateHand)
         views.setViewVisibility(R.id.date_centre_slot, if (dayLook || rippleDate) View.VISIBLE else View.GONE)
         if (dayLook || rippleDate) {
             val centreX: Float
