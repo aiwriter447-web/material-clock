@@ -64,82 +64,70 @@ object WidgetColours {
 
         fun mix(a: Int, b: Int, t: Float) = ColorUtils.blendARGB(a, b, t)
 
-        // Watch: a pure black dial with white marks and hands (dark), or pure white with black
-        // ones (light), and a red second hand. Fixed colours on purpose: this one is a classic
-        // watch, not a themed dial.
+        val dark = isDark(context, config, appSettings)
+        val primary = scheme.primary.toArgb()
+
+        // Classic ("Watch"): a deep dial on the pale card, mint numerals, a yellow-toned hour hand
+        // and a blue-toned minute hand: all of them roles of the scheme, so a different wallpaper
+        // or palette gives a different, equally matched watch. No fixed black or white.
         if (config.look == AnalogLook.WATCH) {
-            val dark = isDark(context, config, appSettings)
-            val face = card(dark)
-            val ink = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
-            val red = 0xFFE5342B.toInt()
+            val face = if (dark) {
+                mix(cardSurface(scheme, true), primary, 0.22f)
+            } else {
+                mix(primary, scheme.onPrimaryContainer.toArgb(), 0.50f)
+            }
+            val numeral = if (dark) primary else scheme.primaryContainer.toArgb()
+            val hour = if (dark) scheme.tertiary.toArgb() else scheme.tertiaryContainer.toArgb()
+            val minute = if (dark) scheme.secondary.toArgb() else scheme.secondaryContainer.toArgb()
             return FaceRenderer.Colours(
                 face = face,
-                onFace = ink,
-                minor = mix(ink, face, 0.45f),
-                outline = mix(ink, face, 0.80f),
-                accent = red,
-                hourHand = ink,
-                minuteHand = ink,
-                secondHand = red,
-                pin = red,
+                onFace = numeral,
+                minor = mix(numeral, face, 0.50f),
+                outline = mix(numeral, face, 0.80f),
+                accent = primary,
+                hourHand = hour,
+                minuteHand = minute,
+                secondHand = hour,
+                pin = hour,
             )
         }
 
-        // Day: a plain dial, an outlined hour hand and a small rounded badge with the date.
-        if (config.look == AnalogLook.DAY) {
-            return FaceRenderer.Colours(
-                face = classic.face,
-                onFace = classic.onFace,
-                minor = classic.minor,
-                outline = classic.outline,
-                accent = scheme.primary.toArgb(),
-                hourHand = scheme.primary.toArgb(),
-                minuteHand = scheme.onSurface.toArgb(),
-                secondHand = scheme.onSurface.toArgb(),
-                pin = scheme.primary.toArgb(),
-                // A livelier step of the container colour, not the pale container itself.
-                badge = mix(scheme.primaryContainer.toArgb(), scheme.primary.toArgb(), 0.40f),
-                onBadge = scheme.onPrimaryContainer.toArgb(),
-            )
+        // The finished designs (Ripple, Bold, Digit, Orbit, Day, Pebble) share one colour story,
+        // vivid and clear in both modes:
+        //   - the dial is a tinted surface (not grey, not black);
+        //   - big numerals and the date badge take the full main colour in the dark (a bright
+        //     tone on a deep dial) and the deepest tone of it in the light (a dark tone on a
+        //     pale dial);
+        //   - the hour hand is a quiet slate, the minute hand the lively colour, and the second
+        //     hand and the dot that circles the rim use the tertiary colour.
+        val face = if (dark) {
+            mix(scheme.surfaceContainerHigh.toArgb(), primary, 0.12f)
+        } else {
+            mix(scheme.primaryContainer.toArgb(), scheme.surface.toArgb(), 0.55f)
         }
-
-        // Pebble: one hue. The hour hand is the full colour, the minute hand a softer step of it,
-        // and the hairline second hand is the plain text colour.
-        if (config.look == AnalogLook.PEBBLE) {
-            return FaceRenderer.Colours(
-                face = classic.face,
-                onFace = classic.onFace,
-                minor = classic.minor,
-                outline = classic.outline,
-                accent = scheme.primary.toArgb(),
-                hourHand = scheme.primary.toArgb(),
-                minuteHand = mix(scheme.primary.toArgb(), classic.face, 0.30f),
-                secondHand = scheme.onSurface.toArgb(),
-                pin = scheme.primary.toArgb(),
-            )
+        val numeral = if (dark) primary else scheme.onPrimaryContainer.toArgb()
+        val hour = if (dark) {
+            mix(scheme.onSurfaceVariant.toArgb(), face, 0.30f)
+        } else {
+            scheme.onSurfaceVariant.toArgb()
         }
+        val minute = if (dark) scheme.onPrimaryContainer.toArgb() else primary
+        val second = scheme.tertiary.toArgb()
+        val onFace = scheme.onSurface.toArgb()
 
-        // The finished designs (Ripple, Bold, Digit, Orbit) share one colour story: a dark dial,
-        // the main colour for the minute hand, a softer step of it for the hour hand, and the
-        // tertiary colour as the one accent. Text and marks that should sit *behind* the hands are
-        // drawn in a tone close to the dial's own.
-        val face = classic.face
-        val primary = scheme.primary.toArgb()
-        // Bold and Digit draw their big numerals in the same tone, a step darker than the dial's
-        // own container colour, so both read clearly behind the hands. (Bold used the bare
-        // container colour, which is almost the colour of the dial and nearly vanished.)
-        val tonal = mix(scheme.primaryContainer.toArgb(), primary, 0.45f)
-        val tonalText = config.look == AnalogLook.BOLD || config.look == AnalogLook.DIGIT
+        // Digit draws its big time in a tone only a little off the dial's own.
+        val tonal = mix(face, numeral, 0.40f)
+
         return FaceRenderer.Colours(
             face = face,
-            onFace = if (tonalText) tonal else scheme.onSurface.toArgb(),
-            minor = if (config.look == AnalogLook.DIGIT) tonal else mix(primary, face, 0.55f),
-            outline = classic.outline,
+            onFace = if (config.look == AnalogLook.BOLD) numeral else if (config.look == AnalogLook.DIGIT) tonal else onFace,
+            minor = if (config.look == AnalogLook.DIGIT) tonal else mix(numeral, face, 0.55f),
+            outline = mix(onFace, face, 0.85f),
             accent = primary,
-            hourHand = mix(primary, face, 0.40f),
-            minuteHand = primary,
-            secondHand = scheme.tertiary.toArgb(),
-            pin = primary,
+            hourHand = hour,
+            minuteHand = minute,
+            secondHand = second,
+            pin = second,
             orbitTop = primary,
             orbitOnTop = scheme.onPrimary.toArgb(),
             orbitBottom = scheme.secondary.toArgb(),
@@ -147,6 +135,9 @@ object WidgetColours {
             orbitRight = scheme.tertiary.toArgb(),
             orbitOnRight = scheme.onTertiary.toArgb(),
             orbitTrack = scheme.surfaceContainerHighest.toArgb(),
+            // Day's badge: the full main colour, its text the scheme's own "on" colour.
+            badge = primary,
+            onBadge = scheme.onPrimary.toArgb(),
         )
     }
 
@@ -167,12 +158,24 @@ object WidgetColours {
             }
         }
 
-    /** The plain card behind a widget: #FFFFFF in light mode, #000000 in dark mode. */
-    fun card(dark: Boolean): Int = if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    /**
+     * The tonal card behind a widget (Material 3): a pale tint of the main colour in light mode,
+     * a deep one in dark mode. Never plain white or black.
+     */
+    fun cardSurface(scheme: ColorScheme, dark: Boolean): Int =
+        if (dark) {
+            ColorUtils.blendARGB(scheme.surfaceContainer.toArgb(), scheme.primary.toArgb(), 0.10f)
+        } else {
+            ColorUtils.blendARGB(scheme.primaryContainer.toArgb(), scheme.surface.toArgb(), 0.55f)
+        }
 
-    /** [card] for a widget's own light/dark setting. */
+    /** [cardSurface] for a widget's own scheme and light/dark setting. */
     fun card(context: Context, config: WidgetConfig, appSettings: ClockSettings): Int =
-        card(isDark(context, config, appSettings))
+        cardSurface(scheme(context, config, appSettings), isDark(context, config, appSettings))
+
+    /** Text on [card]: the scheme's "on primary container", dark on pale and pale on deep. */
+    fun cardInk(context: Context, config: WidgetConfig, appSettings: ClockSettings): Int =
+        scheme(context, config, appSettings).onPrimaryContainer.toArgb()
 
     fun scheme(context: Context, config: WidgetConfig, appSettings: ClockSettings): ColorScheme {
         val dark = isDark(context, config, appSettings)
