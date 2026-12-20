@@ -10,8 +10,17 @@
     <color name="wp_surface">#2B2D31</color>
     <color name="wp_on_surface">#E3E2E6</color>
     <color name="wp_accent">#A0CAFD</color>
-    <color name="wp_face">#2F3033</color>
-    <color name="wp_hand_hour">#6FA8DC</color>
-    <color name="wp_hand_minute">#D1E4FF</color>
-    <color name="wp_dot">#B9A7CF</color>
+    <color name="wp_card_tonal">#1D2A37</color>
+    <color name="wp_tonal_ink">#D1E4FF</color>
+    <color name="wp_face">#2B4A66</color>
+    <color name="wp_dial_numeral">#A0CAFD</color>
+    <color name="wp_hand_hour">#E6C874</color>
+    <color name="wp_hand_minute">#9CCBF5</color>
+    <color name="wp_dot">#E6C874</color>
+    <color name="wp_world_a">#2B2D31</color>
+    <color name="wp_world_a_ink">#E3E2E6</color>
+    <color name="wp_world_a_time">#E8B9C8</color>
+    <color name="wp_world_b">#E8B9C8</color>
+    <color name="wp_world_b_ink">#3B1A27</color>
+    <color name="wp_chip">#00497D</color>
 </resources>
