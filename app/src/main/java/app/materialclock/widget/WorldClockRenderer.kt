@@ -225,11 +225,19 @@ object WorldClockRenderer {
 
         val scheme = WidgetColours.scheme(context, config, settings)
         val filled = config.background == WidgetBackground.FILLED
-        val bgA = WidgetColours.withOpacity(WidgetColours.card(context, config, settings), config.backgroundOpacity)
-        val bgB = WidgetColours.withOpacity(scheme.primary.toArgb(), config.backgroundOpacity)
+        // Two panels, as in the reference: the main colour's container on the left and the
+        // tertiary colour on the right. In dark mode the left one goes deep and the right one
+        // stays light, so the two still read as a pair.
+        val dark = WidgetColours.isDark(context, config, settings)
+        val panelA = if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer
+        val panelB = if (dark) scheme.tertiary else scheme.tertiaryContainer
+        val bgA = WidgetColours.withOpacity(panelA.toArgb(), config.backgroundOpacity)
+        val bgB = WidgetColours.withOpacity(panelB.toArgb(), config.backgroundOpacity)
         // With no card the text sits on the wallpaper, so both halves use the plain text colour.
-        val onA = if (filled) scheme.onPrimaryContainer.toArgb() else scheme.onSurface.toArgb()
-        val onB = if (filled) scheme.onPrimary.toArgb() else scheme.onSurface.toArgb()
+        val onA = if (!filled) scheme.onSurface.toArgb() else if (dark) scheme.onSurface.toArgb() else scheme.onPrimaryContainer.toArgb()
+        val timeA = if (filled) scheme.tertiary.toArgb() else scheme.onSurface.toArgb()
+        val onB = if (!filled) scheme.onSurface.toArgb() else if (dark) scheme.onTertiary.toArgb() else scheme.onTertiaryContainer.toArgb()
+        val timeB = onB
 
         val views = RemoteViews(
             context.packageName,
@@ -250,7 +258,7 @@ object WorldClockRenderer {
 
         val datePattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM")
 
-        fun panel(side: Side, color: Int, city: Int, date: Int, time: Int, ampm: Int) {
+        fun panel(side: Side, color: Int, timeColor: Int, city: Int, date: Int, time: Int, ampm: Int) {
             views.setTextViewText(city, side.label)
             views.setTextColor(city, color)
             // A name too long for its half is shrunk until it fits, and only then cut with "...".
@@ -263,7 +271,7 @@ object WorldClockRenderer {
             views.setString(time, "setTimeZone", side.zone.id)
             views.setCharSequence(time, "setFormat12Hour", if (is24) "HH:mm" else "h:mm")
             views.setCharSequence(time, "setFormat24Hour", "HH:mm")
-            views.setTextColor(time, color)
+            views.setTextColor(time, timeColor)
             views.setTextViewTextSize(time, TypedValue.COMPLEX_UNIT_PX, timePx)
 
             if (showAmpm) {
@@ -271,7 +279,7 @@ object WorldClockRenderer {
                 views.setString(ampm, "setTimeZone", side.zone.id)
                 views.setCharSequence(ampm, "setFormat12Hour", "a")
                 views.setCharSequence(ampm, "setFormat24Hour", "a")
-                views.setTextColor(ampm, color)
+                views.setTextColor(ampm, timeColor)
                 views.setTextViewTextSize(ampm, TypedValue.COMPLEX_UNIT_PX, ampmPx)
             } else {
                 views.setViewVisibility(ampm, View.GONE)
@@ -288,8 +296,8 @@ object WorldClockRenderer {
                 views.setViewVisibility(date, View.GONE)
             }
         }
-        panel(left, onA, R.id.p1_city, R.id.p1_date, R.id.p1_time, R.id.p1_ampm)
-        panel(right, onB, R.id.p2_city, R.id.p2_date, R.id.p2_time, R.id.p2_ampm)
+        panel(left, onA, timeA, R.id.p1_city, R.id.p1_date, R.id.p1_time, R.id.p1_ampm)
+        panel(right, onB, timeB, R.id.p2_city, R.id.p2_date, R.id.p2_time, R.id.p2_ampm)
 
         views.setOnClickPendingIntent(
             android.R.id.background,
