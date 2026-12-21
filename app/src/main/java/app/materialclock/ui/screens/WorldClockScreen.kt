@@ -2,6 +2,7 @@ package app.materialclock.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -50,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +63,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +86,10 @@ fun WorldClockScreen(
     }
 
     val measurer = rememberTextMeasurer()
+
+    // How far every clock is moved, in minutes (animated, so the ruler can glide and settle).
+    val shift = remember { Animatable(0f) }
+    val shiftedNow = nowUtcMillis + shift.value.roundToInt() * 60_000L
 
     var selectedCities by remember { mutableStateOf(emptySet<String>()) }
     val inSelectionMode = selectedCities.isNotEmpty()
@@ -131,6 +138,8 @@ fun WorldClockScreen(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // The home clock, then its date, its city and its time zone, then the ruler: every gap
+            // between them is the same 10 dp as the gap between two city cards.
             item(key = "main-clock", contentType = "header") {
                 Crossfade(
                     targetState = settings.style,
@@ -140,35 +149,77 @@ fun WorldClockScreen(
                     if (style == WorldClockStyle.DIGITAL) {
                         HomeDigitalClock(
                             home = home,
-                            nowUtcMillis = nowUtcMillis,
+                            nowUtcMillis = shiftedNow,
                             use24h = use24h,
                             showSeconds = settings.showSeconds,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            CityDial(
-                                cities = cities,
-                                nowUtcMillis = nowUtcMillis,
-                                measurer = measurer,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 61.dp, end = 61.dp, top = 4.dp, bottom = 14.dp)
-                                    .aspectRatio(1f),
-                            )
-                            HomeInfo(
-                                home = home,
-                                nowUtcMillis = nowUtcMillis,
-                                modifier = Modifier.padding(bottom = 14.dp),
-                            )
-                        }
+                        CityDial(
+                            cities = cities,
+                            nowUtcMillis = shiftedNow,
+                            measurer = measurer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 61.dp, end = 61.dp, top = 4.dp)
+                                .aspectRatio(1f),
+                        )
                     }
                 }
+            }
+
+            item(key = "home-date", contentType = "homeText") {
+                val formatter = remember(home) {
+                    DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()).withZone(home)
+                }
+                Text(
+                    text = formatter.format(Instant.ofEpochMilli(shiftedNow)),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            item(key = "home-city", contentType = "homeText") {
+                val cityName = remember(home) { home.id.substringAfterLast('/').replace('_', ' ') }
+                Text(
+                    text = cityName,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            item(key = "home-zone", contentType = "homeText") {
+                // "India Standard Time" ("British Summer Time" in summer), not just the zone's id.
+                val locale = Locale.getDefault()
+                val zoneName = run {
+                    val tz = java.util.TimeZone.getTimeZone(home.id)
+                    tz.getDisplayName(tz.inDaylightTime(java.util.Date(shiftedNow)), java.util.TimeZone.LONG, locale)
+                }
+                Text(
+                    text = zoneName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            item(key = "time-shift", contentType = "shift") {
+                TimeShiftSlider(
+                    shift = shift,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
 
             items(cities, key = { it.key }, contentType = { "city" }) { city ->
@@ -177,7 +228,7 @@ fun WorldClockScreen(
                 CityCard(
                     city = city,
                     home = home,
-                    nowUtcMillis = nowUtcMillis,
+                    nowUtcMillis = shiftedNow,
                     use24h = use24h,
                     showSeconds = settings.showSeconds,
                     isSelected = isSelected,
@@ -317,61 +368,6 @@ private fun HomeDigitalClock(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        HomeInfo(home = home, nowUtcMillis = nowUtcMillis)
-    }
-}
-
-/**
- * Under the home clock, in both styles: the home city, its time zone's name and today's full date.
- *
- *     Tokyo
- *     Japan Standard Time
- *     Sunday, 22 November 2026
- */
-@Composable
-private fun HomeInfo(
-    home: ZoneId,
-    nowUtcMillis: Long,
-    modifier: Modifier = Modifier,
-) {
-    val locale = Locale.getDefault()
-    val cityName = remember(home) { home.id.substringAfterLast('/').replace('_', ' ') }
-    val formatter = remember(home, locale) {
-        DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale).withZone(home)
-    }
-    // "Japan Standard Time" (and "British Summer Time" in summer), not just the zone's id.
-    val zoneName = run {
-        val tz = java.util.TimeZone.getTimeZone(home.id)
-        tz.getDisplayName(tz.inDaylightTime(java.util.Date(nowUtcMillis)), java.util.TimeZone.LONG, locale)
-    }
-
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = cityName,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = zoneName,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = formatter.format(Instant.ofEpochMilli(nowUtcMillis)),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
     }
 }
 
