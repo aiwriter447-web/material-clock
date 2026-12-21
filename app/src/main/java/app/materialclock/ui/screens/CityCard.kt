@@ -1,7 +1,6 @@
 package app.materialclock.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,9 +56,6 @@ import java.util.Locale
 private val CITY_CARD_HEIGHT = 116.dp
 private val CITY_CARD_CORNER = 28.dp
 
-// 24% see-through: the card is 76% solid, and the map shows through the rest.
-private const val CITY_CARD_OPACITY = 0.76f
-
 // The same springy press the stopwatch and timer buttons have.
 private val CityJellySpring = spring<Float>(dampingRatio = 0.5f, stiffness = 480f)
 
@@ -67,11 +64,11 @@ private val CityJellySpring = spring<Float>(dampingRatio = 0.5f, stiffness = 480
  *
  *  - top left, its name; top right, a round sun or moon badge for day or night there;
  *  - bottom left, the time there;
- *  - bottom right, the country and how far ahead of or behind home it is.
+ *  - bottom right, the country, and under it a small pill saying how far ahead of or behind home
+ *    the city is ("-5 hrs 30 mins behind", "+3 hrs 30 mins ahead").
  *
- * The details on the right glide like a headline whenever they are too long to fit (which is
- * common when the time shows seconds), so nothing is ever cut off. There is no outline: the card
- * is a plain see-through shape.
+ * The card is solid (nothing shows through it). A selected card keeps its colour: it is marked
+ * with a ring and a tick instead, so it never blends into the dock or the selection bar.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -99,33 +96,8 @@ fun CityCard(
         label = "cityCardScale"
     )
 
-    val containerColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = CITY_CARD_OPACITY)
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "cityCardContainer"
-    )
-    val inkColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "cityCardInk"
-    )
-    val softInkColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "cityCardSoftInk"
-    )
+    val inkColor = MaterialTheme.colorScheme.onSurface
+    val softInkColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     // The round badge: warm for day, cool for night.
     val badgeColor = if (night) {
@@ -159,12 +131,11 @@ fun CityCard(
         val totalMins = kotlin.math.abs(diffSeconds) / 60
         val h = totalMins / 60
         val m = totalMins % 60
-        val direction = if (diffSeconds > 0) "ahead" else "behind"
         val parts = buildList {
             if (h > 0) add(if (h == 1) "1 hr" else "$h hrs")
             if (m > 0) add(if (m == 1) "1 min" else "$m mins")
         }
-        "${parts.joinToString(" ")} $direction"
+        if (diffSeconds > 0) "+${parts.joinToString(" ")} ahead" else "-${parts.joinToString(" ")} behind"
     }
     val countryString = city.country.ifBlank { city.region }
 
@@ -175,13 +146,10 @@ fun CityCard(
         MaterialTheme.typography.headlineLarge
     }
 
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(CITY_CARD_CORNER),
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .heightIn(min = CITY_CARD_HEIGHT)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -193,132 +161,156 @@ fun CityCard(
                 onLongClick = onToggleSelect
             )
     ) {
-        Column(
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(CITY_CARD_CORNER),
+            border = selectionRing(isSelected),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 22.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+                .heightIn(min = CITY_CARD_HEIGHT)
         ) {
-            // Top: the name, and the day or night badge.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = city.city,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = inkColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (city.pinnedAt != null) {
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = "Pinned",
-                            tint = softInkColor,
-                            modifier = Modifier.size(16.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 22.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+            ) {
+                // Top: the name, and the day or night badge.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = city.city,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = inkColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (city.pinnedAt != null) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Pinned",
+                                tint = softInkColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Surface(
+                        shape = CircleShape,
+                        color = badgeColor,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp)) {
+                            AnimatedContent(
+                                targetState = night,
+                                transitionSpec = {
+                                    (fadeIn(tween(220)) + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy))) togetherWith
+                                        (fadeOut(tween(140)) + scaleOut(tween(140)))
+                                },
+                                label = "cityCardSunMoon"
+                            ) { isNight ->
+                                Icon(
+                                    imageVector = if (isNight) Icons.Outlined.Bedtime else Icons.Outlined.LightMode,
+                                    contentDescription = if (isNight) "Night" else "Day",
+                                    tint = badgeIconColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.size(2.dp))
 
-                Surface(
-                    shape = CircleShape,
-                    color = badgeColor,
-                    modifier = Modifier.size(40.dp)
+                // Bottom: the time on the left, the details on the right.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp)) {
-                        AnimatedContent(
-                            targetState = night,
-                            transitionSpec = {
-                                (fadeIn(tween(220)) + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy))) togetherWith
-                                    (fadeOut(tween(140)) + scaleOut(tween(140)))
-                            },
-                            label = "cityCardSunMoon"
-                        ) { isNight ->
-                            Icon(
-                                imageVector = if (isNight) Icons.Outlined.Bedtime else Icons.Outlined.LightMode,
-                                contentDescription = if (isNight) "Night" else "Day",
-                                tint = badgeIconColor,
-                                modifier = Modifier.size(22.dp)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = timeOnly,
+                            style = timeStyle.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = inkColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        if (amPm.isNotEmpty()) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = amPm,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                color = inkColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(bottom = 4.dp)
                             )
+                        }
+                    }
+
+                    // The country, and the difference as a small pill. Both glide like a headline
+                    // whenever they are too long to fit, so nothing is ever cut off.
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 14.dp),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            Text(
+                                text = countryString,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = softInkColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    velocity = 30.dp
+                                )
+                            )
+                        }
+                        Spacer(Modifier.size(4.dp))
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = diffString,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                                        .basicMarquee(
+                                            iterations = Int.MAX_VALUE,
+                                            velocity = 30.dp
+                                        )
+                                )
+                            }
                         }
                     }
                 }
             }
-
-            Spacer(Modifier.size(4.dp))
-
-            // Bottom: the time on the left, the details on the right.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = timeOnly,
-                        style = timeStyle.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = inkColor,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    if (amPm.isNotEmpty()) {
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = amPm,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                            color = inkColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-                }
-
-                // Both lines are right-aligned when they fit, and glide like a headline when not.
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 14.dp, bottom = 2.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        Text(
-                            text = countryString,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = softInkColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                velocity = 30.dp
-                            )
-                        )
-                    }
-                    Spacer(Modifier.size(2.dp))
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        Text(
-                            text = diffString,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) inkColor else MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                velocity = 30.dp
-                            )
-                        )
-                    }
-                }
-            }
         }
+
+        // The tick, half out over the card's top left corner.
+        SelectionTick(
+            visible = isSelected,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-6).dp, y = (-6).dp)
+        )
     }
 }
