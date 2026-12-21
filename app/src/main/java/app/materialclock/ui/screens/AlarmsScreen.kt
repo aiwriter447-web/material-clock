@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -487,19 +488,17 @@ private fun GroupCard(
         label = "groupScale"
     )
 
+    // A selected card keeps its own colour: it is marked with a ring and a tick instead.
+    // An empty (off) group uses the same container as the chips.
     val targetContainer =
-        if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else if (checked) {
+        if (checked) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surfaceContainerHighest
         }
 
     val targetInk =
-        if (isSelected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else if (checked) {
+        if (checked) {
             MaterialTheme.colorScheme.onSecondaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
@@ -520,11 +519,12 @@ private fun GroupCard(
     val titleFontWeight =
         if (checked) FontWeight.SemiBold else FontWeight.Medium
 
+    // The clock icon of an off group is filled with the colour the empty alarm cards used to have.
     val targetIconBackground =
         if (checked) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
+            MaterialTheme.colorScheme.surfaceContainerHigh
         }
 
     val targetIconTint =
@@ -549,9 +549,7 @@ private fun GroupCard(
     val iconVector =
         if (checked) Icons.Rounded.Alarm else Icons.Rounded.AlarmOff
 
-    Surface(
-        color = container,
-        shape = RoundedCornerShape(GROUP_CARD_CORNER),
+    Box(
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
@@ -571,6 +569,12 @@ private fun GroupCard(
                     onToggleSelect()
                 }
             ),
+    ) {
+    Surface(
+        color = container,
+        shape = RoundedCornerShape(GROUP_CARD_CORNER),
+        border = selectionRing(isSelected),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(
@@ -641,6 +645,14 @@ private fun GroupCard(
                 )
             }
         }
+    }
+
+    SelectionTick(
+        visible = isSelected,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .offset(x = (-4).dp, y = (-6).dp)
+    )
     }
 }
 
@@ -725,19 +737,17 @@ private fun AlarmRow(
         label = "timeBreathScale"
     )
 
+    // A selected card keeps its own colour: it is marked with a ring and a tick instead.
+    // An off card uses the same container as the city cards.
     val targetContainer =
-        if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else if (enabled) {
+        if (enabled) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surfaceContainer
         }
 
     val targetInk =
-        if (isSelected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else if (enabled) {
+        if (enabled) {
             MaterialTheme.colorScheme.onSecondaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
@@ -775,10 +785,7 @@ private fun AlarmRow(
     val titleFontWeight =
         if (enabled) FontWeight.SemiBold else FontWeight.Normal
 
-    Surface(
-        color = container,
-        shape = RoundedCornerShape(ROW_CORNER_RADIUS),
-        // No outline at all: a selected card shows it by its colour.
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -799,6 +806,12 @@ private fun AlarmRow(
                     onToggleSelect()
                 }
             ),
+    ) {
+    Surface(
+        color = container,
+        shape = RoundedCornerShape(ROW_CORNER_RADIUS),
+        border = selectionRing(isSelected),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         BoxWithConstraints {
             val fontScale = LocalDensity.current.fontScale
@@ -940,6 +953,14 @@ private fun AlarmRow(
                 }
             }
         }
+    }
+
+    SelectionTick(
+        visible = isSelected,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .offset(x = (-4).dp, y = (-6).dp)
+    )
     }
 }
 
