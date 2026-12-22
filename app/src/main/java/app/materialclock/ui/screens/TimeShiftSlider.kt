@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,14 +45,14 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-/** The furthest the clocks can be moved either way: a whole day. */
-const val MAX_SHIFT_MINUTES = 24 * 60
+/** The furthest the clocks can be moved either way: twelve hours. */
+const val MAX_SHIFT_MINUTES = 12 * 60
 
 private const val VISIBLE_HOURS = 9f
 
 /**
- * A ruler for moving every clock on the World Clock screen forward or back in time, by up to 24
- * hours: drag it to the left to see the future and to the right to see the past. It settles on a
+ * A ruler for moving every clock on the World Clock screen forward or back in time, by up to 12
+ * hours each way: drag it to the left to see the future and to the right to see the past. It settles on a
  * quarter of an hour. The round button puts it back to the present.
  *
  * [shift] holds the moved time in minutes; it is owned by the screen, so it keeps its place when
@@ -71,28 +71,28 @@ fun TimeShiftSlider(
     val ink = MaterialTheme.colorScheme.onSurface
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
-    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = soft)
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = soft)
 
     // "-4 h" ... "+4 h": made once, drawn many times.
     val labels = remember(measurer, labelStyle) {
-        (-24..24).associateWith { h ->
+        (-12..12).associateWith { h ->
             measurer.measure(if (h > 0) "+$h h" else "$h h", labelStyle)
         }
     }
 
-    // An opaque bar: the cards and the ruler must read clearly over the map behind them.
+    // A small, slim pill, solid and in the very colour the city cards use.
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(72.dp),
+            .height(56.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 8.dp, end = 12.dp),
+                .padding(start = 10.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BoxWithConstraints(
@@ -134,7 +134,7 @@ fun TimeShiftSlider(
                         }
                 ) {
                     val centreX = size.width / 2f
-                    val topY = size.height * 0.36f
+                    val topY = 19.dp.toPx()
                     val currentHours = shift.value / 60f
 
                     val first = floor((currentHours - VISIBLE_HOURS / 2f - 1f) * 2f).toInt()
@@ -142,7 +142,7 @@ fun TimeShiftSlider(
 
                     for (i in first..last) {
                         val hours = i / 2f
-                        if (hours < -24f || hours > 24f) continue
+                        if (hours < -12f || hours > 12f) continue
                         val x = centreX + (hours - currentHours) * pxPerHour
                         val major = i % 2 == 0
 
@@ -150,7 +150,7 @@ fun TimeShiftSlider(
                         val edge = (abs(x - centreX) / (size.width / 2f)).coerceIn(0f, 1f)
                         val fade = 1f - edge * edge * 0.65f
 
-                        val tick = if (major) 18.dp.toPx() else 9.dp.toPx()
+                        val tick = if (major) 12.dp.toPx() else 6.dp.toPx()
                         drawLine(
                             color = (if (major) ink else soft).copy(alpha = (if (major) 0.9f else 0.55f) * fade),
                             start = Offset(x, topY),
@@ -163,7 +163,7 @@ fun TimeShiftSlider(
                             labels[i / 2]?.let { layout ->
                                 drawText(
                                     textLayoutResult = layout,
-                                    topLeft = Offset(x - layout.size.width / 2f, topY + tick + 4.dp.toPx()),
+                                    topLeft = Offset(x - layout.size.width / 2f, topY + tick + 2.dp.toPx()),
                                     alpha = fade,
                                 )
                             }
@@ -173,9 +173,9 @@ fun TimeShiftSlider(
                     // The marker that stays in the middle while the ruler slides under it.
                     drawLine(
                         color = accent,
-                        start = Offset(centreX, topY - 2.dp.toPx()),
-                        end = Offset(centreX, topY + 22.dp.toPx()),
-                        strokeWidth = 3.dp.toPx(),
+                        start = Offset(centreX, topY - 1.dp.toPx()),
+                        end = Offset(centreX, topY + 15.dp.toPx()),
+                        strokeWidth = 2.5.dp.toPx(),
                         cap = StrokeCap.Round,
                     )
                 }
@@ -183,11 +183,11 @@ fun TimeShiftSlider(
                 // What the marker is pointing at: "0" for now, otherwise how far it is moved.
                 Text(
                     text = shiftLabel(shift.value.roundToInt()),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = accent,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 6.dp),
+                        .padding(top = 2.dp),
                 )
             }
 
@@ -202,15 +202,15 @@ fun TimeShiftSlider(
                     }
                 },
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(44.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
+                        imageVector = Icons.Rounded.Replay,
                         contentDescription = "Back to now",
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
