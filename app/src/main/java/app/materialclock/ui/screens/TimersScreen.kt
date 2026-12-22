@@ -20,6 +20,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
@@ -56,7 +57,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -76,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -117,10 +118,6 @@ private val BUTTON_VERTICAL_HEIGHT = 64.dp
 private val PILL_HEIGHT = 64.dp
 private val PILL_PADDING_H = 48.dp
 
-// Cancel pill on active timer screen: 25% larger than the standard pill
-private val CANCEL_PILL_HEIGHT = 80.dp
-private val CANCEL_PILL_PADDING_H = 60.dp
-
 private val TimerJellySpring = spring<Float>(
     dampingRatio = 0.44f,
     stiffness = 520f
@@ -138,9 +135,9 @@ private val DEFAULT_TIMER_PRESETS = listOf(
     TimerPreset(6L, "Deep Work", 50 * 60),
 )
 
-// Slightly increased picker dimensions
-private val PICKER_CAP_HEIGHT = 38.dp
-private val PICKER_ITEM_HEIGHT = 68.dp
+// Target photo exact sizes
+private val PICKER_CAP_HEIGHT = 34.dp
+private val PICKER_ITEM_HEIGHT = 60.dp
 
 @Composable
 fun TimersScreen(
@@ -387,7 +384,7 @@ private fun SetTimer(
             ) {
                 val labelStyle = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 18.sp
+                    fontSize = 17.sp
                 )
                 val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
 
@@ -425,7 +422,7 @@ private fun SetTimer(
                 }
             }
 
-            // Equal top gap between titles and number pickers
+            // Equal gap: titles -> picker
             Spacer(Modifier.height(20.dp))
 
             Box(
@@ -442,7 +439,7 @@ private fun SetTimer(
                         .padding(horizontal = 20.dp)
                 ) {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        InfiniteWheelPicker(
+                        WheelPicker(
                             range = 0..99,
                             initialValue = hours,
                             onValueChange = { hours = it }
@@ -450,7 +447,7 @@ private fun SetTimer(
                     }
                     Spacer(Modifier.width(22.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        InfiniteWheelPicker(
+                        WheelPicker(
                             range = 0..59,
                             initialValue = mins,
                             onValueChange = { mins = it }
@@ -458,7 +455,7 @@ private fun SetTimer(
                     }
                     Spacer(Modifier.width(22.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        InfiniteWheelPicker(
+                        WheelPicker(
                             range = 0..59,
                             initialValue = secs,
                             onValueChange = { secs = it }
@@ -618,6 +615,7 @@ private fun SetTimer(
 
                 wheelsBlock()
 
+                // Equal gap: picker -> presets
                 Spacer(Modifier.height(20.dp))
 
                 presetsBlock(false)
@@ -632,91 +630,130 @@ private fun SetTimer(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/* ── Custom Wheel Picker (fixes snap/center sticking bug) ─────────────────────────────────────── */
+
 @Composable
-private fun InfiniteWheelPicker(
+private fun WheelPicker(
     range: IntRange,
     initialValue: Int,
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val count = range.last - range.first + 1
-    val middlePoint = (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % count)
-    val initialIndex = middlePoint + (initialValue - range.first)
+    val itemHeight = PICKER_ITEM_HEIGHT
+    val state = rememberWheelState(count = count, initialValue = initialValue - range.first, itemHeightPx = with(LocalDensity.current) { itemHeight.toPx() })
 
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
-    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
-
+    // Sync external value changes
     LaunchedEffect(initialValue) {
-        val currentActual = (listState.firstVisibleItemIndex % count) + range.first
-        if (initialValue != currentActual) {
-            listState.scrollToItem(middlePoint + (initialValue - range.first))
+        val target = (initialValue - range.first).coerceIn(0, count - 1)
+        if (state.selectedIndex != target) {
+            state.animateToIndex(target)
         }
     }
 
-    LaunchedEffect(listState.firstVisibleItemIndex) {
-        val actualValue = (listState.firstVisibleItemIndex % count) + range.first
-        onValueChange(actualValue)
+    // Report value back
+    LaunchedEffect(state.selectedIndex) {
+        onValueChange(range.first + state.selectedIndex)
     }
 
-    val itemHeight = PICKER_ITEM_HEIGHT
-
-    LazyColumn(
-        state = listState,
-        flingBehavior = flingBehavior,
+    Box(
         modifier = modifier
             .height(itemHeight * 3)
-            .fillMaxWidth(),
-        contentPadding = PaddingValues(vertical = itemHeight),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .fillMaxWidth()
+            .clipToBounds(),
+        contentAlignment = Alignment.Center
     ) {
-        items(Int.MAX_VALUE) { index ->
-            val actualValue = (index % count) + range.first
-            val isSelected by remember { derivedStateOf { listState.firstVisibleItemIndex == index } }
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(count, itemHeight) {
+                    var dragAccum = 0f
+                    var lastIndex = state.selectedIndex
 
-            val targetScale = if (isSelected) 1f else 0.84f
-            val animatedScale by animateFloatAsState(
-                targetValue = targetScale,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow),
-                label = "scaleAnim"
-            )
-
-            val targetColor = if (isSelected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
-            }
-            val animatedColor by animateColorAsState(
-                targetValue = targetColor,
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                label = "colorAnim"
-            )
-
-            Box(
-                modifier = Modifier
-                    .requiredHeight(itemHeight)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = animatedScale
-                        scaleY = animatedScale
-                    }
-                ) {
-                    Numerals(
-                        text = "%02d".format(actualValue),
-                        capHeight = PICKER_CAP_HEIGHT,
-                        color = animatedColor,
-                        width = ClockFace.TIMER_WIDTH,
-                        weight = ClockFace.TIMER_WEIGHT,
-                        slashedZero = true
+                    detectVerticalDragGestures(
+                        onDragStart = { dragAccum = 0f; lastIndex = state.selectedIndex },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragAccum += dragAmount
+                            val deltaIndex = (dragAccum / itemHeight.toPx()).toInt()
+                            if (deltaIndex != 0) {
+                                val newIndex = (lastIndex - deltaIndex).coerceIn(0, count - 1)
+                                if (newIndex != state.selectedIndex) {
+                                    state.selectedIndex = newIndex
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            state.settle()
+                        },
+                        onDragCancel = {
+                            state.settle()
+                        }
                     )
                 }
+        ) {
+            // Draw 3 visible rows: top, center (selected), bottom
+            val centerY = size.height / 2f
+            for (offsetIndex in -1..1) {
+                val idx = (state.selectedIndex + offsetIndex).coerceIn(0, count - 1)
+                val actualValue = range.first + idx
+                val y = centerY + offsetIndex * itemHeight.toPx() - state.scrollOffset
+                if (y + itemHeight.toPx() / 2 < 0 || y - itemHeight.toPx() / 2 > size.height) continue
+
+                val isSelected = offsetIndex == 0
+                val scale = if (isSelected) 1f else 0.84f
+                val color = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                }
+
+                // Draw via Compose Text using drawText
+                val textMeasurer = rememberTextMeasurer()
+                val style = ClockFace.numerals(
+                    capHeight = PICKER_CAP_HEIGHT,
+                    width = ClockFace.TIMER_WIDTH,
+                    weight = ClockFace.TIMER_WEIGHT,
+                    slashedZero = true
+                )
+                val layout = textMeasurer.measure("%02d".format(actualValue), style)
+                val textOffset = Offset(
+                    x = (size.width - layout.size.width) / 2f,
+                    y = y - layout.size.height / 2f
+                )
+                drawText(layout, topLeft = textOffset, alpha = if (isSelected) 1f else 0.35f)
             }
         }
     }
 }
+
+// Simple wheel state holder
+private class WheelState(
+    val count: Int,
+    initialIndex: Int,
+    val itemHeightPx: Float
+) {
+    var selectedIndex by mutableStateOf(initialIndex.coerceIn(0, count - 1))
+    var scrollOffset by mutableStateOf(0f)
+
+    suspend fun animateToIndex(target: Int) {
+        selectedIndex = target.coerceIn(0, count - 1)
+    }
+
+    fun settle() {
+        // Snap scrollOffset to 0 (exact center)
+        scrollOffset = 0f
+    }
+}
+
+@Composable
+private fun rememberWheelState(count: Int, initialValue: Int, itemHeightPx: Float): WheelState {
+    return remember(count, initialValue, itemHeightPx) {
+        WheelState(count, initialValue, itemHeightPx)
+    }
+}
+
+/* ── Preset Grid (target style: bold, clear time like 00:30:00) ───────────────────────────────── */
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -812,6 +849,7 @@ private fun PresetChip(
                 )
             )
             Spacer(Modifier.height(2.dp))
+            // Target style: bold, clear time matching title weight
             Text(
                 text = timeLabel,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -990,8 +1028,9 @@ private fun RunningTimer(
 
             Spacer(Modifier.height(12.dp))
 
-            // Cancel pill: 25% larger (80dp height, 60dp horizontal padding)
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Cancel: 25% wider than default pill, balanced under Pause + +10s
+                val cancelWidth = (maxWidth * 0.75f).coerceAtMost(maxWidth)
                 JellyAction(
                     onClick = {
                         if (isCanceling) return@JellyAction
@@ -1003,18 +1042,47 @@ private fun RunningTimer(
                         }
                     },
                     hapticType = HapticFeedbackType.LongPress,
+                    modifier = Modifier.width(cancelWidth),
                 ) { triggeredClick ->
-                    WidePill(
-                        text = "Cancel",
-                        icon = Icons.Rounded.Close,
+                    Surface(
                         onClick = triggeredClick,
-                        container = MaterialTheme.colorScheme.surfaceContainer,
-                        content = MaterialTheme.colorScheme.onSurfaceVariant,
-                        height = CANCEL_PILL_HEIGHT,
-                        compact = false,
-                        fillWidth = false,
-                        contentPaddingH = CANCEL_PILL_PADDING_H,
-                    )
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .requiredHeight(PILL_HEIGHT)
+                            .clearAndSetSemantics { contentDescription = "Cancel button" }
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val strokePx = with(LocalDensity.current) { 2.6.dp.toPx() }
+                            Canvas(modifier = Modifier.size(24.dp)) {
+                                val inset = strokePx * 0.9f
+                                drawLine(
+                                    color = Color.Black,
+                                    start = Offset(inset, inset),
+                                    end = Offset(size.width - inset, size.height - inset),
+                                    strokeWidth = strokePx,
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = Color.Black,
+                                    start = Offset(size.width - inset, inset),
+                                    end = Offset(inset, size.height - inset),
+                                    strokeWidth = strokePx,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Cancel",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
                 }
             }
         }
