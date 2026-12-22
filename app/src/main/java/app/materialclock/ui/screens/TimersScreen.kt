@@ -26,6 +26,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -75,6 +76,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -94,6 +96,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -135,7 +138,6 @@ private val DEFAULT_TIMER_PRESETS = listOf(
     TimerPreset(6L, "Deep Work", 50 * 60),
 )
 
-// Target photo exact sizes
 private val PICKER_CAP_HEIGHT = 34.dp
 private val PICKER_ITEM_HEIGHT = 60.dp
 
@@ -422,7 +424,6 @@ private fun SetTimer(
                 }
             }
 
-            // Equal gap: titles -> picker
             Spacer(Modifier.height(20.dp))
 
             Box(
@@ -615,7 +616,6 @@ private fun SetTimer(
 
                 wheelsBlock()
 
-                // Equal gap: picker -> presets
                 Spacer(Modifier.height(20.dp))
 
                 presetsBlock(false)
@@ -641,20 +641,29 @@ private fun WheelPicker(
 ) {
     val count = range.last - range.first + 1
     val itemHeight = PICKER_ITEM_HEIGHT
-    val state = rememberWheelState(count = count, initialValue = initialValue - range.first, itemHeightPx = with(LocalDensity.current) { itemHeight.toPx() })
+    val itemHeightPx = with(LocalDensity.current) { itemHeight.toPx() }
+    val state = rememberWheelState(count = count, initialValue = initialValue - range.first, itemHeightPx = itemHeightPx)
 
-    // Sync external value changes
     LaunchedEffect(initialValue) {
         val target = (initialValue - range.first).coerceIn(0, count - 1)
         if (state.selectedIndex != target) {
-            state.animateToIndex(target)
+            state.selectedIndex = target
         }
     }
 
-    // Report value back
     LaunchedEffect(state.selectedIndex) {
         onValueChange(range.first + state.selectedIndex)
     }
+
+    val textMeasurer = rememberTextMeasurer()
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+    val numeralStyle = ClockFace.numerals(
+        capHeight = PICKER_CAP_HEIGHT,
+        width = ClockFace.TIMER_WIDTH,
+        weight = ClockFace.TIMER_WEIGHT,
+        slashedZero = true
+    )
 
     Box(
         modifier = modifier
@@ -666,16 +675,19 @@ private fun WheelPicker(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(count, itemHeight) {
+                .pointerInput(count, itemHeightPx) {
                     var dragAccum = 0f
                     var lastIndex = state.selectedIndex
 
                     detectVerticalDragGestures(
-                        onDragStart = { dragAccum = 0f; lastIndex = state.selectedIndex },
+                        onDragStart = {
+                            dragAccum = 0f
+                            lastIndex = state.selectedIndex
+                        },
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
                             dragAccum += dragAmount
-                            val deltaIndex = (dragAccum / itemHeight.toPx()).toInt()
+                            val deltaIndex = (dragAccum / itemHeightPx).toInt()
                             if (deltaIndex != 0) {
                                 val newIndex = (lastIndex - deltaIndex).coerceIn(0, count - 1)
                                 if (newIndex != state.selectedIndex) {
@@ -692,42 +704,30 @@ private fun WheelPicker(
                     )
                 }
         ) {
-            // Draw 3 visible rows: top, center (selected), bottom
             val centerY = size.height / 2f
             for (offsetIndex in -1..1) {
                 val idx = (state.selectedIndex + offsetIndex).coerceIn(0, count - 1)
                 val actualValue = range.first + idx
-                val y = centerY + offsetIndex * itemHeight.toPx() - state.scrollOffset
-                if (y + itemHeight.toPx() / 2 < 0 || y - itemHeight.toPx() / 2 > size.height) continue
+                val y = centerY + offsetIndex * itemHeightPx
+                if (y + itemHeightPx / 2 < 0 || y - itemHeightPx / 2 > size.height) continue
 
                 val isSelected = offsetIndex == 0
-                val scale = if (isSelected) 1f else 0.84f
-                val color = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
-                }
-
-                // Draw via Compose Text using drawText
-                val textMeasurer = rememberTextMeasurer()
-                val style = ClockFace.numerals(
-                    capHeight = PICKER_CAP_HEIGHT,
-                    width = ClockFace.TIMER_WIDTH,
-                    weight = ClockFace.TIMER_WEIGHT,
-                    slashedZero = true
-                )
-                val layout = textMeasurer.measure("%02d".format(actualValue), style)
+                val textLayout = textMeasurer.measure("%02d".format(actualValue), numeralStyle)
                 val textOffset = Offset(
-                    x = (size.width - layout.size.width) / 2f,
-                    y = y - layout.size.height / 2f
+                    x = (size.width - textLayout.size.width) / 2f,
+                    y = y - textLayout.size.height / 2f
                 )
-                drawText(layout, topLeft = textOffset, alpha = if (isSelected) 1f else 0.35f)
+                drawText(
+                    textLayoutResult = textLayout,
+                    topLeft = textOffset,
+                    alpha = if (isSelected) 1f else 0.35f,
+                    color = if (isSelected) primaryColor else secondaryColor
+                )
             }
         }
     }
 }
 
-// Simple wheel state holder
 private class WheelState(
     val count: Int,
     initialIndex: Int,
@@ -736,12 +736,7 @@ private class WheelState(
     var selectedIndex by mutableStateOf(initialIndex.coerceIn(0, count - 1))
     var scrollOffset by mutableStateOf(0f)
 
-    suspend fun animateToIndex(target: Int) {
-        selectedIndex = target.coerceIn(0, count - 1)
-    }
-
     fun settle() {
-        // Snap scrollOffset to 0 (exact center)
         scrollOffset = 0f
     }
 }
@@ -753,7 +748,7 @@ private fun rememberWheelState(count: Int, initialValue: Int, itemHeightPx: Floa
     }
 }
 
-/* ── Preset Grid (target style: bold, clear time like 00:30:00) ───────────────────────────────── */
+/* ── Preset Grid ───────────────────────────────────────────────────────────────────────────────── */
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -849,7 +844,6 @@ private fun PresetChip(
                 )
             )
             Spacer(Modifier.height(2.dp))
-            // Target style: bold, clear time matching title weight
             Text(
                 text = timeLabel,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -1029,7 +1023,6 @@ private fun RunningTimer(
             Spacer(Modifier.height(12.dp))
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                // Cancel: 25% wider than default pill, balanced under Pause + +10s
                 val cancelWidth = (maxWidth * 0.75f).coerceAtMost(maxWidth)
                 JellyAction(
                     onClick = {
