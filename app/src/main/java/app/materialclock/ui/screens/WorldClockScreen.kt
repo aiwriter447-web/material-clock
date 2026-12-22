@@ -33,11 +33,15 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +68,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private val WorldDeleteColor = Color(0xFFB3261E)
+
+// Text with no spare space above or below its letters, so the gap between two lines of the home
+// texts is the 10 dp of the list and nothing more.
+private val TightLines = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.Both,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,32 +119,66 @@ fun WorldClockScreen(
     if (showBatchDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
-            title = { Text("Delete Cities") },
-            text = { Text("Are you sure you want to delete the selected ${selectedCities.size} cities?") },
+            title = {
+                Text(
+                    text = "Delete Cities?",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
+            text = {
+                val count = selectedCities.size
+                Text(
+                    text = "Are you sure you want to delete the selected ${if (count == 1) "1 city" else "$count cities"}?",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
             confirmButton = {
-                TextButton(
+                Surface(
                     onClick = {
                         onDeleteSelected(selectedCities)
                         selectedCities = emptySet()
                         showBatchDeleteConfirm = false
-                    }
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    },
+                    shape = CircleShape,
+                    color = WorldDeleteColor,
+                    contentColor = Color.White,
+                    shadowElevation = 0.dp
+                ) {
+                    Text(
+                        text = "Delete",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 11.dp)
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showBatchDeleteConfirm = false }) { Text("Cancel") }
+                Surface(
+                    onClick = { showBatchDeleteConfirm = false },
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    border = BorderStroke(
+                        width = 1.25.dp,
+                        color = MaterialTheme.colorScheme.outline
+                    ),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
+                    )
+                }
             }
         )
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-
-        // The map sits behind everything, centred on the user's home time zone.
-        val homeCentre = remember(home) { homeMapCentre(home) }
-        WorldMapBackground(
-            homeLongitude = homeCentre.first,
-            homeLatitude = homeCentre.second,
-            modifier = Modifier.fillMaxSize()
-        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -154,7 +201,7 @@ fun WorldClockScreen(
                             showSeconds = settings.showSeconds,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp),
                         )
                     } else {
                         CityDial(
@@ -176,7 +223,7 @@ fun WorldClockScreen(
                 }
                 Text(
                     text = formatter.format(Instant.ofEpochMilli(shiftedNow)),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(lineHeightStyle = TightLines),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -189,7 +236,7 @@ fun WorldClockScreen(
                 val cityName = remember(home) { home.id.substringAfterLast('/').replace('_', ' ') }
                 Text(
                     text = cityName,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(lineHeightStyle = TightLines),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -207,7 +254,7 @@ fun WorldClockScreen(
                 }
                 Text(
                     text = zoneName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(lineHeightStyle = TightLines),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -328,9 +375,7 @@ private fun HomeDigitalClock(
     val amPmBottomPadding = if (showSeconds) 10.dp else 14.dp
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 32.dp),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -343,6 +388,8 @@ private fun HomeDigitalClock(
                 text = timeText,
                 style = MaterialTheme.typography.displayMedium.copy(
                     fontSize = timeFontSize,
+                    lineHeight = timeFontSize,
+                    lineHeightStyle = TightLines,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 1.sp,
                     fontFeatureSettings = "tnum"
@@ -378,8 +425,8 @@ private fun CityDial(
     measurer: TextMeasurer,
     modifier: Modifier = Modifier
 ) {
-    // The dial's face is 24% see-through, so the map behind it shows faintly.
-    val face = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.76f)
+    // The dial's face is solid.
+    val face = MaterialTheme.colorScheme.surfaceContainerHighest
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
     val ghost = MaterialTheme.colorScheme.onSurfaceVariant
