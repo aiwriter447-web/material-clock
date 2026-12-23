@@ -67,32 +67,7 @@ object WidgetColours {
         val dark = isDark(context, config, appSettings)
         val primary = scheme.primary.toArgb()
 
-        // Classic ("Watch"): a deep dial on the pale card, mint numerals, a yellow-toned hour hand
-        // and a blue-toned minute hand: all of them roles of the scheme, so a different wallpaper
-        // or palette gives a different, equally matched watch. No fixed black or white.
-        if (config.look == AnalogLook.WATCH) {
-            val face = if (dark) {
-                mix(cardSurface(scheme, true), primary, 0.22f)
-            } else {
-                mix(primary, scheme.onPrimaryContainer.toArgb(), 0.50f)
-            }
-            val numeral = if (dark) primary else scheme.primaryContainer.toArgb()
-            val hour = if (dark) scheme.tertiary.toArgb() else scheme.tertiaryContainer.toArgb()
-            val minute = if (dark) scheme.secondary.toArgb() else scheme.secondaryContainer.toArgb()
-            return FaceRenderer.Colours(
-                face = face,
-                onFace = numeral,
-                minor = mix(numeral, face, 0.50f),
-                outline = mix(numeral, face, 0.80f),
-                accent = primary,
-                hourHand = hour,
-                minuteHand = minute,
-                secondHand = hour,
-                pin = hour,
-            )
-        }
-
-        // The finished designs (Ripple, Bold, Digit, Orbit, Day, Pebble) share one colour story,
+        // All the designs (Classic, Ripple, Bold, Digit, Orbit, Day, Pebble) share one colour story,
         // vivid and clear in both modes:
         //   - the dial is a tinted surface (not grey, not black);
         //   - big numerals and the date badge take the full main colour in the dark (a bright
@@ -100,10 +75,18 @@ object WidgetColours {
         //     pale dial);
         //   - the hour hand is a quiet slate, the minute hand the lively colour, and the second
         //     hand and the dot that circles the rim use the tertiary colour.
-        val face = if (dark) {
-            mix(scheme.surfaceContainerHigh.toArgb(), primary, 0.12f)
+        // The dial is a deeper tone than the card behind it in the light, and a lighter one in the
+        // dark, so it always shows as a face of its own. The Orbit look keeps its own tones.
+        val face = if (config.look == AnalogLook.ORBIT) {
+            if (dark) {
+                mix(scheme.surfaceContainerHigh.toArgb(), primary, 0.12f)
+            } else {
+                mix(scheme.primaryContainer.toArgb(), scheme.surface.toArgb(), 0.55f)
+            }
+        } else if (dark) {
+            mix(scheme.surfaceContainerHighest.toArgb(), primary, 0.16f)
         } else {
-            mix(scheme.primaryContainer.toArgb(), scheme.surface.toArgb(), 0.55f)
+            mix(scheme.primaryContainer.toArgb(), scheme.surface.toArgb(), 0.30f)
         }
         val numeral = if (dark) primary else scheme.onPrimaryContainer.toArgb()
         val hour = if (dark) {
@@ -164,9 +147,9 @@ object WidgetColours {
      */
     fun cardSurface(scheme: ColorScheme, dark: Boolean): Int =
         if (dark) {
-            ColorUtils.blendARGB(scheme.surfaceContainer.toArgb(), scheme.primary.toArgb(), 0.10f)
+            ColorUtils.blendARGB(scheme.surfaceContainer.toArgb(), scheme.primary.toArgb(), 0.08f)
         } else {
-            ColorUtils.blendARGB(scheme.primaryContainer.toArgb(), scheme.surface.toArgb(), 0.55f)
+            ColorUtils.blendARGB(scheme.primaryContainer.toArgb(), scheme.surface.toArgb(), 0.72f)
         }
 
     /** [cardSurface] for a widget's own scheme and light/dark setting. */
