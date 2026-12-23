@@ -26,7 +26,6 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -57,7 +56,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -440,7 +438,7 @@ private fun SetTimer(
                         .padding(horizontal = 20.dp)
                 ) {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        WheelPicker(
+                        InfiniteWheelPicker(
                             range = 0..99,
                             initialValue = hours,
                             onValueChange = { hours = it }
@@ -448,7 +446,7 @@ private fun SetTimer(
                     }
                     Spacer(Modifier.width(22.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        WheelPicker(
+                        InfiniteWheelPicker(
                             range = 0..59,
                             initialValue = mins,
                             onValueChange = { mins = it }
@@ -456,7 +454,7 @@ private fun SetTimer(
                     }
                     Spacer(Modifier.width(22.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        WheelPicker(
+                        InfiniteWheelPicker(
                             range = 0..59,
                             initialValue = secs,
                             onValueChange = { secs = it }
@@ -630,121 +628,87 @@ private fun SetTimer(
     }
 }
 
-/* ── Custom Wheel Picker (fixes snap/center sticking bug) ─────────────────────────────────────── */
+/* ── Infinite Wheel Picker (working smooth scroll + exact center snap) ────────────────────────── */
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WheelPicker(
+private fun InfiniteWheelPicker(
     range: IntRange,
     initialValue: Int,
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val count = range.last - range.first + 1
+    val middlePoint = (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % count)
+    val initialIndex = middlePoint + (initialValue - range.first)
+
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+
+    LaunchedEffect(listState.firstVisibleItemIndex) {
+        val actualValue = (listState.firstVisibleItemIndex % count) + range.first
+        onValueChange(actualValue)
+    }
+
     val itemHeight = PICKER_ITEM_HEIGHT
-    val itemHeightPx = with(LocalDensity.current) { itemHeight.toPx() }
-    val state = rememberWheelState(count = count, initialValue = initialValue - range.first, itemHeightPx = itemHeightPx)
 
-    LaunchedEffect(initialValue) {
-        val target = (initialValue - range.first).coerceIn(0, count - 1)
-        if (state.selectedIndex != target) {
-            state.selectedIndex = target
-        }
-    }
-
-    LaunchedEffect(state.selectedIndex) {
-        onValueChange(range.first + state.selectedIndex)
-    }
-
-    val textMeasurer = rememberTextMeasurer()
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
-    val numeralStyle = ClockFace.numerals(
-        capHeight = PICKER_CAP_HEIGHT,
-        width = ClockFace.TIMER_WIDTH,
-        weight = ClockFace.TIMER_WEIGHT,
-        slashedZero = true
-    )
-
-    Box(
+    LazyColumn(
+        state = listState,
+        flingBehavior = flingBehavior,
         modifier = modifier
             .height(itemHeight * 3)
             .fillMaxWidth()
             .clipToBounds(),
-        contentAlignment = Alignment.Center
+        contentPadding = PaddingValues(vertical = itemHeight),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(count, itemHeightPx) {
-                    var dragAccum = 0f
-                    var lastIndex = state.selectedIndex
+        items(Int.MAX_VALUE) { index ->
+            val actualValue = (index % count) + range.first
+            val isSelected by remember {
+                derivedStateOf { listState.firstVisibleItemIndex == index }
+            }
 
-                    detectVerticalDragGestures(
-                        onDragStart = {
-                            dragAccum = 0f
-                            lastIndex = state.selectedIndex
-                        },
-                        onVerticalDrag = { change, dragAmount ->
-                            change.consume()
-                            dragAccum += dragAmount
-                            val deltaIndex = (dragAccum / itemHeightPx).toInt()
-                            if (deltaIndex != 0) {
-                                val newIndex = (lastIndex - deltaIndex).coerceIn(0, count - 1)
-                                if (newIndex != state.selectedIndex) {
-                                    state.selectedIndex = newIndex
-                                }
-                            }
-                        },
-                        onDragEnd = {
-                            state.settle()
-                        },
-                        onDragCancel = {
-                            state.settle()
-                        }
+            val targetScale = if (isSelected) 1f else 0.84f
+            val animatedScale by animateFloatAsState(
+                targetValue = targetScale,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow),
+                label = "scaleAnim"
+            )
+
+            val targetColor = if (isSelected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+            }
+            val animatedColor by animateColorAsState(
+                targetValue = targetColor,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                label = "colorAnim"
+            )
+
+            Box(
+                modifier = Modifier
+                    .requiredHeight(itemHeight)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = animatedScale
+                        scaleY = animatedScale
+                    }
+                ) {
+                    Numerals(
+                        text = "%02d".format(actualValue),
+                        capHeight = PICKER_CAP_HEIGHT,
+                        color = animatedColor,
+                        width = ClockFace.TIMER_WIDTH,
+                        weight = ClockFace.TIMER_WEIGHT,
+                        slashedZero = true
                     )
                 }
-        ) {
-            val centerY = size.height / 2f
-            for (offsetIndex in -1..1) {
-                val idx = (state.selectedIndex + offsetIndex).coerceIn(0, count - 1)
-                val actualValue = range.first + idx
-                val y = centerY + offsetIndex * itemHeightPx
-                if (y + itemHeightPx / 2 < 0 || y - itemHeightPx / 2 > size.height) continue
-
-                val isSelected = offsetIndex == 0
-                val textLayout = textMeasurer.measure("%02d".format(actualValue), numeralStyle)
-                val textOffset = Offset(
-                    x = (size.width - textLayout.size.width) / 2f,
-                    y = y - textLayout.size.height / 2f
-                )
-                drawText(
-                    textLayoutResult = textLayout,
-                    topLeft = textOffset,
-                    alpha = if (isSelected) 1f else 0.35f,
-                    color = if (isSelected) primaryColor else secondaryColor
-                )
             }
         }
-    }
-}
-
-private class WheelState(
-    val count: Int,
-    initialIndex: Int,
-    val itemHeightPx: Float
-) {
-    var selectedIndex by mutableStateOf(initialIndex.coerceIn(0, count - 1))
-    var scrollOffset by mutableStateOf(0f)
-
-    fun settle() {
-        scrollOffset = 0f
-    }
-}
-
-@Composable
-private fun rememberWheelState(count: Int, initialValue: Int, itemHeightPx: Float): WheelState {
-    return remember(count, initialValue, itemHeightPx) {
-        WheelState(count, initialValue, itemHeightPx)
     }
 }
 
@@ -1010,8 +974,7 @@ private fun RunningTimer(
                         hapticType = HapticFeedbackType.TextHandleMove,
                     ) { triggeredClick ->
                         RunningActionPillButton(
-                            text = "+10s",
-                            icon = Icons.Rounded.Add,
+                            text = "10s", // FIX: removed duplicate '+' from text
                             onClick = triggeredClick,
                             container = MaterialTheme.colorScheme.secondaryContainer,
                             content = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1023,7 +986,8 @@ private fun RunningTimer(
             Spacer(Modifier.height(12.dp))
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val cancelWidth = (maxWidth * 0.75f).coerceAtMost(maxWidth)
+                // FIX: 7% reduced from 0.75 -> 0.68 to balance above row aesthetically
+                val cancelWidth = (maxWidth * 0.68f).coerceAtMost(maxWidth)
                 JellyAction(
                     onClick = {
                         if (isCanceling) return@JellyAction
@@ -1051,9 +1015,10 @@ private fun RunningTimer(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val strokePx = with(LocalDensity.current) { 2.6.dp.toPx() }
+                            // FIX: same 24dp box size as other icons, thicker bold stroke (2.8dp)
+                            val strokePx = with(LocalDensity.current) { 2.8.dp.toPx() }
                             Canvas(modifier = Modifier.size(24.dp)) {
-                                val inset = strokePx * 0.9f
+                                val inset = 5.5.dp.toPx()
                                 drawLine(
                                     color = Color.Black,
                                     start = Offset(inset, inset),
@@ -1206,7 +1171,6 @@ private fun PauseResumeButton(running: Boolean, onClick: () -> Unit) {
 @Composable
 private fun RunningActionPillButton(
     text: String,
-    icon: ImageVector,
     onClick: () -> Unit,
     container: Color,
     content: Color
@@ -1225,8 +1189,27 @@ private fun RunningActionPillButton(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
+            // FIX: Custom thicker '+' icon (2.8dp bold stroke) matching pause/cancel weight, 24dp size
+            val strokePx = with(LocalDensity.current) { 2.8.dp.toPx() }
+            Canvas(modifier = Modifier.size(24.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val arm = 8.dp.toPx()
+                drawLine(
+                    color = Color.Black,
+                    start = Offset(center.x - arm, center.y),
+                    end = Offset(center.x + arm, center.y),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color.Black,
+                    start = Offset(center.x, center.y - arm),
+                    end = Offset(center.x, center.y + arm),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+            Spacer(Modifier.width(6.dp)) // FIX: tighter gap between '+' and '10s'
             Text(text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         }
     }
