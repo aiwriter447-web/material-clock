@@ -22,12 +22,14 @@ enum class WidgetPreset(val label: String, val config: WidgetConfig) {
             minuteHand = HandStyle.BATON,
             secondHand = HandStyle.NEEDLE,
             centrePin = true,
-            // Numerals "1 2 3" at every hour, and nothing else on the dial.
+            // Numerals "1 2 3", at every hour, medium size, on a circle, normal width, and a
+            // tick for every minute.
             numerals = NumeralSystem.ARABIC,
             indexSet = IndexSet.ALL_TWELVE,
-            minorIndices = MinorIndex.NONE,
             numeralSize = NumeralSize.MEDIUM,
-            numeralWeight = NumeralWeight.BOLD,
+            numeralLayout = NumeralLayout.CIRCLE_UPRIGHT,
+            numeralWidth = NumeralWidth.NORMAL,
+            minorIndices = MinorIndex.TICKS_60,
         ),
     ),
 
