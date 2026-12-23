@@ -12,11 +12,11 @@
     <color name="wp_accent">#3F5F90</color>
     <color name="wp_card_tonal">#E3EEFA</color>
     <color name="wp_tonal_ink">#0B2A47</color>
-    <color name="wp_face">#1F4E79</color>
-    <color name="wp_dial_numeral">#D1E4FF</color>
-    <color name="wp_hand_hour">#FFE08A</color>
-    <color name="wp_hand_minute">#9CCBF5</color>
-    <color name="wp_dot">#FFE08A</color>
+    <color name="wp_face">#C9E0F5</color>
+    <color name="wp_dial_numeral">#0B2A47</color>
+    <color name="wp_hand_hour">#3F484F</color>
+    <color name="wp_hand_minute">#1F6FB5</color>
+    <color name="wp_dot">#7D5260</color>
     <color name="wp_world_a">#D1E4FF</color>
     <color name="wp_world_a_ink">#001D36</color>
     <color name="wp_world_a_time">#7D5260</color>
