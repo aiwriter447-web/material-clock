@@ -47,20 +47,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -103,6 +115,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -124,9 +137,10 @@ import app.materialclock.ui.sheets.AddCitySheet
 import app.materialclock.ui.sheets.AlarmEditSheet
 import app.materialclock.ui.sheets.AlarmGroupsSheet
 import app.materialclock.ui.sheets.AlarmSettingsSheet
+import app.materialclock.ui.sheets.ManagePresetsSheet
+import app.materialclock.ui.sheets.MasterSettingsSheet
 import app.materialclock.ui.sheets.PresetEditSheet
 import app.materialclock.ui.sheets.ScreensaverSettingsSheet
-import app.materialclock.ui.sheets.StopwatchSettingsSheet
 import app.materialclock.ui.sheets.TimerSettingsSheet
 import app.materialclock.ui.sheets.WorldSettingsSheet
 import app.materialclock.ui.theme.ClockTheme
@@ -137,7 +151,7 @@ import kotlinx.coroutines.launch
 private val DOCK_CLEARANCE = 6.dp
 private const val OPEN_SETTLE_DELAY_MS = 150L
 
-private val TICKER_END_INSET = 38.dp
+private val TICKER_END_INSET = 48.dp
 private val TICKER_START_GAP = 6.dp
 private val TICKER_EDGE_FADE = 18.dp
 
@@ -146,7 +160,7 @@ private val TICKER_EDGE_FADE = 18.dp
 private val SIDE_BY_SIDE_MIN_WIDTH = 372.dp
 private val FAB_SPACE = 72.dp
 
-// LIVING FLOW: Live reactive, responsive fluid spring physics
+// Living Flow: live reactive, responsive fluid spring physics
 private fun <T> fluidSpringSpec() = spring<T>(
     dampingRatio = 0.82f,
     stiffness = 360f
@@ -178,6 +192,7 @@ fun ClockApp(
     )
 
     val timer by vm.timer.collectAsStateWithLifecycle()
+    val presets by vm.presets.collectAsStateWithLifecycle()
 
     ClockTheme(settings.theme) {
         if (!isLoaded) {
@@ -257,11 +272,17 @@ fun ClockApp(
 
         var editing by remember { mutableStateOf<Alarm?>(null) }
         var editingPreset by remember { mutableStateOf<TimerPreset?>(null) }
-        var showSettings by remember { mutableStateOf(false) }
 
+        var showOverflowMenu by remember { mutableStateOf(false) }
+        var showMasterSettings by remember { mutableStateOf(false) }
+        var showAlarmSettings by remember { mutableStateOf(false) }
+        var showWorldSettings by remember { mutableStateOf(false) }
+        var showTimerSettings by remember { mutableStateOf(false) }
+        var showManagePresets by remember { mutableStateOf(false) }
         var showScreensaverSettingsSheet by remember(startWithScreensaver) {
             mutableStateOf(startWithScreensaver)
         }
+        var keepScreenOn by rememberSaveable { mutableStateOf(false) }
 
         var showGroupsManager by remember { mutableStateOf(false) }
         var addingCity by remember { mutableStateOf(false) }
@@ -271,6 +292,7 @@ fun ClockApp(
         val scope = rememberCoroutineScope()
 
         LaunchedEffect(currentTab) {
+            showOverflowMenu = false
             if (currentTab == Tab.ALARMS && !AlarmScheduler.canScheduleExact(ctx)) {
                 delay(OPEN_SETTLE_DELAY_MS)
                 val result = snackbar.showSnackbar(
@@ -369,6 +391,14 @@ fun ClockApp(
             onDispose { }
         }
 
+        // Apply keep screen on while Stopwatch tab is active and the option is enabled
+        DisposableEffect(hostView, keepScreenOn, currentTab) {
+            hostView.keepScreenOn = keepScreenOn && currentTab == Tab.STOPWATCH
+            onDispose {
+                hostView.keepScreenOn = false
+            }
+        }
+
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -403,14 +433,81 @@ fun ClockApp(
                                 LiveNewsHeadlineTicker(text = marqueeText)
                             }
 
-                            IconButton(
-                                onClick = { showSettings = true },
-                                modifier = Modifier.align(Alignment.CenterEnd)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Settings,
-                                    contentDescription = "${currentTab.label} settings",
-                                    modifier = Modifier.size(28.dp)
+                            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                                IconButton(
+                                    onClick = { showOverflowMenu = true }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = "More options",
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+
+                                OverflowPopupMenu(
+                                    expanded = showOverflowMenu,
+                                    tab = currentTab,
+                                    keepScreenOn = keepScreenOn,
+                                    onDismiss = { showOverflowMenu = false },
+                                    onOpenAlarmSettings = {
+                                        showOverflowMenu = false
+                                        showAlarmSettings = true
+                                    },
+                                    onOpenAlarmGroups = {
+                                        showOverflowMenu = false
+                                        showGroupsManager = true
+                                    },
+                                    onOpenWorldSettings = {
+                                        showOverflowMenu = false
+                                        showWorldSettings = true
+                                    },
+                                    onOpenScreensaver = {
+                                        showOverflowMenu = false
+                                        showScreensaverSettingsSheet = true
+                                    },
+                                    onOpenTimerSettings = {
+                                        showOverflowMenu = false
+                                        showTimerSettings = true
+                                    },
+                                    onManagePresets = {
+                                        showOverflowMenu = false
+                                        showManagePresets = true
+                                    },
+                                    onToggleKeepScreenOn = {
+                                        keepScreenOn = !keepScreenOn
+                                        showOverflowMenu = false
+                                        scope.launch {
+                                            snackbar.showSnackbar(
+                                                message = if (keepScreenOn) {
+                                                    "Screen will stay on while Stopwatch is open"
+                                                } else {
+                                                    "Keep screen on turned off"
+                                                },
+                                                duration = SnackbarDuration.Short
+                                            )
+                                        }
+                                    },
+                                    onSelect = {
+                                        showOverflowMenu = false
+                                        val hint = when (currentTab) {
+                                            Tab.ALARMS -> "Long-press an alarm to select items"
+                                            Tab.WORLD -> "Long-press a city to select items"
+                                            Tab.TIMERS -> "Tap a preset to edit or manage presets"
+                                            Tab.STOPWATCH -> ""
+                                        }
+                                        if (hint.isNotEmpty()) {
+                                            scope.launch {
+                                                snackbar.showSnackbar(
+                                                    message = hint,
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onOpenMasterSettings = {
+                                        showOverflowMenu = false
+                                        showMasterSettings = true
+                                    },
                                 )
                             }
 
@@ -591,8 +688,7 @@ fun ClockApp(
                                         contentPadding = body,
                                     )
                                 }
-
-                                Tab.WORLD -> {
+                           Tab.WORLD -> {
                                     val cities by vm.cities.collectAsStateWithLifecycle()
                                     val homeZone by vm.homeZone.collectAsStateWithLifecycle()
                                     val now by rememberWallTicker()
@@ -624,7 +720,6 @@ fun ClockApp(
                                 }
 
                                 Tab.TIMERS -> {
-                                    val presets by vm.presets.collectAsStateWithLifecycle()
                                     val now by rememberElapsedTicker(
                                         active = isFocused && timer != null
                                     )
@@ -895,37 +990,57 @@ fun ClockApp(
             )
         }
 
-        if (showSettings) {
-            when (currentTab) {
-                Tab.ALARMS -> AlarmSettingsSheet(
-                    settings = settings,
-                    onChange = vm::updateSettings,
-                    onManageGroups = { showGroupsManager = true },
-                    onDismiss = { showSettings = false },
-                )
+        if (showMasterSettings) {
+            MasterSettingsSheet(
+                settings = settings,
+                onChange = vm::updateSettings,
+                onManageGroups = { showGroupsManager = true },
+                onDismiss = { showMasterSettings = false },
+            )
+        }
 
-                Tab.WORLD -> WorldSettingsSheet(
-                    settings = settings,
-                    onChange = vm::updateSettings,
-                    screensaverSettings = screensaverSettings,
-                    onScreensaverChange = { transform ->
-                        scope.launch {
-                            screensaverRepository.updateSettings(transform)
-                        }
-                    },
-                    onDismiss = { showSettings = false },
-                )
+        if (showAlarmSettings) {
+            AlarmSettingsSheet(
+                settings = settings,
+                onChange = vm::updateSettings,
+                onManageGroups = { showGroupsManager = true },
+                onDismiss = { showAlarmSettings = false },
+            )
+        }
 
-                Tab.TIMERS -> TimerSettingsSheet(
-                    settings,
-                    vm::updateSettings
-                ) { showSettings = false }
+        if (showWorldSettings) {
+            WorldSettingsSheet(
+                settings = settings,
+                onChange = vm::updateSettings,
+                onDismiss = { showWorldSettings = false },
+            )
+        }
 
-                Tab.STOPWATCH -> StopwatchSettingsSheet(
-                    settings,
-                    vm::updateSettings
-                ) { showSettings = false }
-            }
+        if (showTimerSettings) {
+            TimerSettingsSheet(
+                settings = settings,
+                onChange = vm::updateSettings,
+                onDismiss = { showTimerSettings = false },
+            )
+        }
+
+        if (showManagePresets) {
+            ManagePresetsSheet(
+                presets = presets,
+                onAddPreset = {
+                    showManagePresets = false
+                    editingPreset = TimerPreset(
+                        id = 0L,
+                        name = "",
+                        totalSeconds = 25 * 60
+                    )
+                },
+                onEditPreset = { preset ->
+                    showManagePresets = false
+                    editingPreset = preset
+                },
+                onDismiss = { showManagePresets = false },
+            )
         }
 
         if (showScreensaverSettingsSheet) {
@@ -942,6 +1057,162 @@ fun ClockApp(
             )
         }
     }
+}
+
+@Composable
+private fun OverflowPopupMenu(
+    expanded: Boolean,
+    tab: Tab,
+    keepScreenOn: Boolean,
+    onDismiss: () -> Unit,
+    onOpenAlarmSettings: () -> Unit,
+    onOpenAlarmGroups: () -> Unit,
+    onOpenWorldSettings: () -> Unit,
+    onOpenScreensaver: () -> Unit,
+    onOpenTimerSettings: () -> Unit,
+    onManagePresets: () -> Unit,
+    onToggleKeepScreenOn: () -> Unit,
+    onSelect: () -> Unit,
+    onOpenMasterSettings: () -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        offset = DpOffset(x = (-6).dp, y = 4.dp),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier.widthIn(min = 220.dp)
+    ) {
+        when (tab) {
+            Tab.ALARMS -> {
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Alarm,
+                    label = "Alarm setting",
+                    onClick = onOpenAlarmSettings,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Folder,
+                    label = "Alarm group",
+                    onClick = onOpenAlarmGroups,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.CheckCircle,
+                    label = "Select",
+                    onClick = onSelect,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Settings,
+                    label = "Settings",
+                    onClick = onOpenMasterSettings,
+                )
+            }
+
+            Tab.WORLD -> {
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Public,
+                    label = "World clock setting",
+                    onClick = onOpenWorldSettings,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Bedtime,
+                    label = "Screensaver",
+                    onClick = onOpenScreensaver,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.CheckCircle,
+                    label = "Select",
+                    onClick = onSelect,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Settings,
+                    label = "Settings",
+                    onClick = onOpenMasterSettings,
+                )
+            }
+
+            Tab.TIMERS -> {
+                OverflowMenuItem(
+                    icon = Icons.Outlined.HourglassEmpty,
+                    label = "Timer setting",
+                    onClick = onOpenTimerSettings,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Tune,
+                    label = "Manage presets",
+                    onClick = onManagePresets,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.CheckCircle,
+                    label = "Select",
+                    onClick = onSelect,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Settings,
+                    label = "Settings",
+                    onClick = onOpenMasterSettings,
+                )
+            }
+
+            Tab.STOPWATCH -> {
+                OverflowMenuItem(
+                    icon = Icons.Outlined.LightMode,
+                    label = "Keep screen on",
+                    trailingIcon = if (keepScreenOn) Icons.Outlined.Check else null,
+                    onClick = onToggleKeepScreenOn,
+                )
+                OverflowMenuItem(
+                    icon = Icons.Outlined.Settings,
+                    label = "Settings",
+                    onClick = onOpenMasterSettings,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverflowMenuItem(
+    icon: ImageVector,
+    label: String,
+    trailingIcon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        },
+        trailingIcon = trailingIcon?.let { trailing ->
+            {
+                Icon(
+                    imageVector = trailing,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        },
+        colors = MenuDefaults.itemColors(
+            textColor = MaterialTheme.colorScheme.onSurface,
+            leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        onClick = onClick,
+    )
 }
 
 /** "Alarm in 1 hour and 6 minutes": the pill shown above the dock when an alarm is switched on. */
