@@ -13,24 +13,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import app.materialclock.core.TimerPreset
 import androidx.compose.ui.text.font.FontWeight
 
+private val PresetDeleteColor = Color(0xFFB3261E)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PresetEditSheet(
@@ -57,10 +61,72 @@ fun PresetEditSheet(
 
     var name by remember(initial.name) { mutableStateOf(initial.name) }
     var mins by remember(initial.totalSeconds) { mutableIntStateOf(initial.totalSeconds / 60) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     val resetToInitial = {
         name = initial.name
         mins = initial.totalSeconds / 60
+    }
+
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = {
+                Text(
+                    text = "Delete Preset?",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to delete this timer preset?",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Surface(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete(initial.id)
+                        onDismiss()
+                    },
+                    shape = CircleShape,
+                    color = PresetDeleteColor,
+                    contentColor = Color.White,
+                    shadowElevation = 0.dp
+                ) {
+                    Text(
+                        text = "Delete",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 11.dp)
+                    )
+                }
+            },
+            dismissButton = {
+                Surface(
+                    onClick = { confirmDelete = false },
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    border = BorderStroke(
+                        width = 1.25.dp,
+                        color = MaterialTheme.colorScheme.outline
+                    ),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
+                    )
+                }
+            }
+        )
     }
 
     ModalBottomSheet(
@@ -77,14 +143,44 @@ fun PresetEditSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 36.dp),
         ) {
-            Text(
-                text = "Edit Preset",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 20.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (initial.id == 0L) "Add Preset" else "Edit Preset",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (onDelete != null) {
+                    Surface(
+                        onClick = { confirmDelete = true },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Delete preset",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Delete",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        }
+                    }
+                }
+            }
 
-            // Rounded corner input field matching your reference image
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -97,7 +193,6 @@ fun PresetEditSheet(
 
             Spacer(Modifier.height(20.dp))
 
-            // Time Adjuster Row (- min +)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -120,7 +215,6 @@ fun PresetEditSheet(
 
             Spacer(Modifier.height(32.dp))
 
-            // Reset, Cancel, and Save buttons all styled cleanly as pill/rounded buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
