@@ -1,6 +1,8 @@
 package app.materialclock.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -20,6 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
@@ -44,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -56,9 +60,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -139,6 +147,9 @@ private val DEFAULT_TIMER_PRESETS = listOf(
 private val PICKER_CAP_HEIGHT = 34.dp
 private val PICKER_ITEM_HEIGHT = 60.dp
 
+private const val MAX_PRESETS = 9
+private val TimerDeleteColor = Color(0xFFB3261E)
+
 @Composable
 fun TimersScreen(
     timer: ClockTimer?,
@@ -156,60 +167,204 @@ fun TimersScreen(
     onEditPreset: (TimerPreset) -> Unit,
     onAddPreset: () -> Unit,
     contentPadding: PaddingValues,
+    selectionRequestToken: Int = 0,
+    onSelectionChange: (Boolean) -> Unit = {},
+    onDeleteSelectedPresets: (Set<Long>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    AnimatedContent(
-        targetState = timer != null,
-        transitionSpec = {
-            val forward = targetState
-            val slideSpec = spring<IntOffset>(
-                dampingRatio = 0.88f,
-                stiffness = Spring.StiffnessLow
-            )
-            val fadeSpec = tween<Float>(
-                durationMillis = 360,
-                easing = FastOutSlowInEasing
-            )
+    val displayPresets = remember(presets) {
+        val source = if (presets.isEmpty()) DEFAULT_TIMER_PRESETS else presets
+        source
+            .filterNot { it.name.trim().lowercase() in EXCLUDED_PRESET_NAMES }
+            .sortedBy { it.totalSeconds }
+            .take(MAX_PRESETS)
+            .ifEmpty { DEFAULT_TIMER_PRESETS.sortedBy { it.totalSeconds }.take(MAX_PRESETS) }
+    }
 
-            (if (forward) {
-                (slideInVertically(slideSpec) { it / 6 } + fadeIn(fadeSpec)) togetherWith
-                    (slideOutVertically(slideSpec) { -it / 6 } + fadeOut(fadeSpec))
-            } else {
-                (slideInVertically(slideSpec) { -it / 6 } + fadeIn(fadeSpec)) togetherWith
-                    (slideOutVertically(slideSpec) { it / 6 } + fadeOut(fadeSpec))
-            }) using SizeTransform(clip = false)
-        },
-        label = "timer-living-flow-state",
-        modifier = modifier.fillMaxSize(),
-    ) { running ->
-        if (running && timer != null) {
-            RunningTimer(
-                timer = timer,
-                nowElapsedMillis = nowElapsedMillis,
-                onPauseResume = onPauseResume,
-                onAddTen = onAddTen,
-                onCancel = onCancel,
-                contentPadding = contentPadding,
-            )
-        } else {
-            val displayPresets = remember(presets) {
-                val source = if (presets.isEmpty()) DEFAULT_TIMER_PRESETS else presets
-                source
-                    .filterNot { it.name.trim().lowercase() in EXCLUDED_PRESET_NAMES }
-                    .sortedBy { it.totalSeconds }
-                    .ifEmpty { DEFAULT_TIMER_PRESETS.sortedBy { it.totalSeconds } }
+    var selectedPresets by remember { mutableStateOf(emptySet<Long>()) }
+    var manualSelectionMode by remember { mutableStateOf(false) }
+    val inSelectionMode = timer == null && (manualSelectionMode || selectedPresets.isNotEmpty())
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectionRequestToken) {
+        if (selectionRequestToken > 0 && timer == null && displayPresets.isNotEmpty()) {
+            manualSelectionMode = true
+        }
+    }
+
+    LaunchedEffect(inSelectionMode) {
+        onSelectionChange(inSelectionMode)
+    }
+
+    LaunchedEffect(timer) {
+        if (timer != null) {
+            selectedPresets = emptySet()
+            manualSelectionMode = false
+        }
+    }
+
+    BackHandler(enabled = inSelectionMode) {
+        selectedPresets = emptySet()
+        manualSelectionMode = false
+    }
+
+    if (showBatchDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            title = {
+                Text(
+                    text = "Delete Presets?",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
+            text = {
+                val count = selectedPresets.size
+                Text(
+                    text = "Are you sure you want to delete the selected ${if (count == 1) "1 preset" else "$count presets"}?",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Surface(
+                    onClick = {
+                        onDeleteSelectedPresets(selectedPresets)
+                        selectedPresets = emptySet()
+                        manualSelectionMode = false
+                        showBatchDeleteConfirm = false
+                    },
+                    shape = CircleShape,
+                    color = TimerDeleteColor,
+                    contentColor = Color.White,
+                    shadowElevation = 0.dp
+                ) {
+                    Text(
+                        text = "Delete",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 11.dp)
+                    )
+                }
+            },
+            dismissButton = {
+                Surface(
+                    onClick = { showBatchDeleteConfirm = false },
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    border = BorderStroke(1.25.dp, MaterialTheme.colorScheme.outline),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
+                    )
+                }
             }
+        )
+    }
 
-            SetTimer(
-                draft = draft,
-                onDigit = onDigit,
-                onBackspace = onBackspace,
-                onStart = onStart,
-                onStartPreset = onStartPreset,
-                onEditPreset = onEditPreset,
-                presets = displayPresets,
-                contentPadding = contentPadding,
-            )
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = timer != null,
+            transitionSpec = {
+                val forward = targetState
+                val slideSpec = spring<IntOffset>(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessLow
+                )
+                val fadeSpec = tween<Float>(
+                    durationMillis = 360,
+                    easing = FastOutSlowInEasing
+                )
+
+                (if (forward) {
+                    (slideInVertically(slideSpec) { it / 6 } + fadeIn(fadeSpec)) togetherWith
+                        (slideOutVertically(slideSpec) { -it / 6 } + fadeOut(fadeSpec))
+                } else {
+                    (slideInVertically(slideSpec) { -it / 6 } + fadeIn(fadeSpec)) togetherWith
+                        (slideOutVertically(slideSpec) { it / 6 } + fadeOut(fadeSpec))
+                }) using SizeTransform(clip = false)
+            },
+            label = "timer-living-flow-state",
+            modifier = Modifier.fillMaxSize(),
+        ) { running ->
+            if (running && timer != null) {
+                RunningTimer(
+                    timer = timer,
+                    nowElapsedMillis = nowElapsedMillis,
+                    onPauseResume = onPauseResume,
+                    onAddTen = onAddTen,
+                    onCancel = onCancel,
+                    contentPadding = contentPadding,
+                )
+            } else {
+                SetTimer(
+                    draft = draft,
+                    onDigit = onDigit,
+                    onBackspace = onBackspace,
+                    onStart = onStart,
+                    onStartPreset = onStartPreset,
+                    onEditPreset = onEditPreset,
+                    presets = displayPresets,
+                    selectedPresets = selectedPresets,
+                    inSelectionMode = inSelectionMode,
+                    onToggleSelectPreset = { id ->
+                        selectedPresets = if (id in selectedPresets) {
+                            selectedPresets - id
+                        } else {
+                            selectedPresets + id
+                        }
+                    },
+                    contentPadding = contentPadding,
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = inSelectionMode,
+            enter = fadeIn(spring()) + slideInVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy)) { it },
+            exit = fadeOut(spring()) + slideOutVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy)) { it },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp)
+        ) {
+            val allSelected = displayPresets.isNotEmpty() && selectedPresets.size == displayPresets.size
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                SelectionToolbar(
+                    actions = listOf(
+                        ToolbarAction(
+                            icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
+                            label = if (allSelected) "Deselect" else "Select all",
+                            onClick = {
+                                if (allSelected) {
+                                    selectedPresets = emptySet()
+                                    manualSelectionMode = false
+                                } else {
+                                    selectedPresets = displayPresets.map { it.id }.toSet()
+                                }
+                            },
+                        ),
+                        ToolbarAction(
+                            icon = Icons.Rounded.Delete,
+                            label = "Delete",
+                            onClick = {
+                                if (selectedPresets.isNotEmpty()) {
+                                    showBatchDeleteConfirm = true
+                                }
+                            },
+                            tint = TimerDeleteColor,
+                        ),
+                    )
+                )
+            }
         }
     }
 }
@@ -345,6 +500,9 @@ private fun SetTimer(
     onStartPreset: (TimerPreset) -> Unit,
     onEditPreset: (TimerPreset) -> Unit,
     presets: List<TimerPreset>,
+    selectedPresets: Set<Long>,
+    inSelectionMode: Boolean,
+    onToggleSelectPreset: (Long) -> Unit,
     contentPadding: PaddingValues,
 ) {
     var hours by remember { mutableStateOf((draft.seconds / 3600).toInt()) }
@@ -718,6 +876,9 @@ private fun InfiniteWheelPicker(
 @Composable
 private fun PresetGrid(
     presets: List<TimerPreset>,
+    selectedPresets: Set<Long>,
+    inSelectionMode: Boolean,
+    onToggleSelect: (Long) -> Unit,
     onStart: (TimerPreset) -> Unit,
     onEdit: (TimerPreset) -> Unit,
     compact: Boolean = false
@@ -736,11 +897,26 @@ private fun PresetGrid(
             modifier = Modifier.fillMaxWidth()
         ) {
             presets.forEach { preset ->
+                val isSelected = preset.id in selectedPresets
                 PresetChip(
                     preset = preset,
                     chipWidth = chipWidth,
-                    onClick = { onStart(preset) },
-                    onLongClick = { onEdit(preset) },
+                    isSelected = isSelected,
+                    inSelectionMode = inSelectionMode,
+                    onClick = {
+                        if (inSelectionMode) {
+                            onToggleSelect(preset.id)
+                        } else {
+                            onStart(preset)
+                        }
+                    },
+                    onLongClick = {
+                        if (inSelectionMode) {
+                            onToggleSelect(preset.id)
+                        } else {
+                            onEdit(preset)
+                        }
+                    },
                     compact = compact
                 )
             }
@@ -753,6 +929,8 @@ private fun PresetGrid(
 private fun PresetChip(
     preset: TimerPreset,
     chipWidth: Dp,
+    isSelected: Boolean,
+    inSelectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     compact: Boolean = false
@@ -774,55 +952,68 @@ private fun PresetChip(
 
     val verticalPadding = if (compact) 5.dp else 6.dp
 
-    Surface(
-        shape = RoundedCornerShape(percent = 50),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    Box(
         modifier = Modifier
             .width(chipWidth)
-            .heightIn(min = if (compact) 50.dp else 54.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick
-            ),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = verticalPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = preset.name,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.basicMarquee(
-                    iterations = Int.MAX_VALUE,
-                    velocity = 30.dp
-                )
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = timeLabel,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum"
+        Surface(
+            shape = RoundedCornerShape(percent = 50),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            border = selectionRing(isSelected),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (compact) 50.dp else 54.dp)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = onLongClick
                 ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.basicMarquee(
-                    iterations = Int.MAX_VALUE,
-                    velocity = 30.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = verticalPadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = preset.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.basicMarquee(
+                        iterations = Int.MAX_VALUE,
+                        velocity = 30.dp
+                    )
                 )
-            )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = timeLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.basicMarquee(
+                        iterations = Int.MAX_VALUE,
+                        velocity = 30.dp
+                    )
+                )
+            }
         }
+
+        SelectionTick(
+            visible = isSelected && inSelectionMode,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-6).dp, y = (-6).dp)
+        )
     }
 }
 
