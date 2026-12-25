@@ -289,6 +289,9 @@ fun ClockApp(
         var showGroupsManager by remember { mutableStateOf(false) }
         var addingCity by remember { mutableStateOf(false) }
         var selectionActive by remember { mutableStateOf(false) }
+        var alarmSelectToken by remember { mutableStateOf(0) }
+        var worldSelectToken by remember { mutableStateOf(0) }
+        var timerSelectToken by remember { mutableStateOf(0) }
 
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
@@ -749,6 +752,8 @@ fun ClockApp(
                                         onEditPreset = { editingPreset = it },
                                         onAddPreset = {},
                                         contentPadding = edgeToEdge,
+                                        selectionRequestToken = timerSelectToken,
+                                        onSelectionChange = { selectionActive = it },
                                     )
                                 }
 
