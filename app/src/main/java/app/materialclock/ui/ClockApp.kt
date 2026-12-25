@@ -54,18 +54,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.HourglassFull
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -489,19 +491,11 @@ fun ClockApp(
                                     },
                                     onSelect = {
                                         showOverflowMenu = false
-                                        val hint = when (currentTab) {
-                                            Tab.ALARMS -> "Long-press an alarm to select items"
-                                            Tab.WORLD -> "Long-press a city to select items"
-                                            Tab.TIMERS -> "Tap a preset to edit or manage presets"
-                                            Tab.STOPWATCH -> ""
-                                        }
-                                        if (hint.isNotEmpty()) {
-                                            scope.launch {
-                                                snackbar.showSnackbar(
-                                                    message = hint,
-                                                    duration = SnackbarDuration.Short
-                                                )
-                                            }
+                                        when (currentTab) {
+                                            Tab.ALARMS -> alarmSelectToken++
+                                            Tab.WORLD -> worldSelectToken++
+                                            Tab.TIMERS -> timerSelectToken++
+                                            Tab.STOPWATCH -> Unit
                                         }
                                     },
                                     onOpenMasterSettings = {
@@ -542,8 +536,8 @@ fun ClockApp(
                                         style = MaterialTheme.typography.headlineSmall,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(
-                                            horizontal = 20.dp,
-                                            vertical = if (topLandscape) 6.dp else 10.dp
+                                            horizontal = 19.dp,
+                                            vertical = if (topLandscape) 5.dp else 9.dp
                                         ),
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
@@ -606,7 +600,11 @@ fun ClockApp(
                 initialLaunch = true
             }
 
-            val fabVisible = !selectionActive && (targetTab == Tab.ALARMS || targetTab == Tab.WORLD)
+            val fabVisible = !selectionActive && (
+                targetTab == Tab.ALARMS ||
+                    targetTab == Tab.WORLD ||
+                    (targetTab == Tab.TIMERS && timer == null)
+                )
             val fabLabel = when (targetTab) {
                 Tab.WORLD -> "Add city"
                 Tab.TIMERS -> "Add preset"
@@ -615,11 +613,22 @@ fun ClockApp(
             val onFabClick: () -> Unit = {
                 when (targetTab) {
                     Tab.WORLD -> addingCity = true
-                    Tab.TIMERS -> editingPreset = TimerPreset(
-                        id = 0L,
-                        name = "",
-                        totalSeconds = 25 * 60
-                    )
+                    Tab.TIMERS -> {
+                        if (presets.size >= 9) {
+                            scope.launch {
+                                snackbar.showSnackbar(
+                                    message = "Maximum 9 presets allowed",
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        } else {
+                            editingPreset = TimerPreset(
+                                id = 0L,
+                                name = "",
+                                totalSeconds = 25 * 60
+                            )
+                        }
+                    }
                     else -> editing = vm.blankAlarm()
                 }
             }
@@ -688,7 +697,8 @@ fun ClockApp(
                                         contentPadding = body,
                                     )
                                 }
-                           Tab.WORLD -> {
+
+                                Tab.WORLD -> {
                                     val cities by vm.cities.collectAsStateWithLifecycle()
                                     val homeZone by vm.homeZone.collectAsStateWithLifecycle()
                                     val now by rememberWallTicker()
@@ -1028,17 +1038,27 @@ fun ClockApp(
             ManagePresetsSheet(
                 presets = presets,
                 onAddPreset = {
-                    showManagePresets = false
-                    editingPreset = TimerPreset(
-                        id = 0L,
-                        name = "",
-                        totalSeconds = 25 * 60
-                    )
+                    if (presets.size >= 9) {
+                        scope.launch {
+                            snackbar.showSnackbar(
+                                message = "Maximum 9 presets allowed",
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    } else {
+                        showManagePresets = false
+                        editingPreset = TimerPreset(
+                            id = 0L,
+                            name = "",
+                            totalSeconds = 25 * 60
+                        )
+                    }
                 },
                 onEditPreset = { preset ->
                     showManagePresets = false
                     editingPreset = preset
                 },
+                onDeletePreset = { id -> vm.deletePreset(id) },
                 onDismiss = { showManagePresets = false },
             )
         }
@@ -1088,22 +1108,22 @@ private fun OverflowPopupMenu(
         when (tab) {
             Tab.ALARMS -> {
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Alarm,
+                    icon = Icons.Rounded.Alarm,
                     label = "Alarm setting",
                     onClick = onOpenAlarmSettings,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Folder,
+                    icon = Icons.Rounded.Folder,
                     label = "Alarm group",
                     onClick = onOpenAlarmGroups,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.CheckCircle,
+                    icon = Icons.Rounded.CheckCircle,
                     label = "Select",
                     onClick = onSelect,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Settings,
+                    icon = Icons.Rounded.Settings,
                     label = "Settings",
                     onClick = onOpenMasterSettings,
                 )
@@ -1111,22 +1131,22 @@ private fun OverflowPopupMenu(
 
             Tab.WORLD -> {
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Public,
+                    icon = Icons.Rounded.Public,
                     label = "World clock setting",
                     onClick = onOpenWorldSettings,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Bedtime,
+                    icon = Icons.Rounded.Bedtime,
                     label = "Screensaver",
                     onClick = onOpenScreensaver,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.CheckCircle,
+                    icon = Icons.Rounded.CheckCircle,
                     label = "Select",
                     onClick = onSelect,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Settings,
+                    icon = Icons.Rounded.Settings,
                     label = "Settings",
                     onClick = onOpenMasterSettings,
                 )
@@ -1134,22 +1154,22 @@ private fun OverflowPopupMenu(
 
             Tab.TIMERS -> {
                 OverflowMenuItem(
-                    icon = Icons.Outlined.HourglassEmpty,
+                    icon = Icons.Rounded.HourglassFull,
                     label = "Timer setting",
                     onClick = onOpenTimerSettings,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Tune,
+                    icon = Icons.Rounded.Tune,
                     label = "Manage presets",
                     onClick = onManagePresets,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.CheckCircle,
+                    icon = Icons.Rounded.CheckCircle,
                     label = "Select",
                     onClick = onSelect,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Settings,
+                    icon = Icons.Rounded.Settings,
                     label = "Settings",
                     onClick = onOpenMasterSettings,
                 )
@@ -1157,13 +1177,13 @@ private fun OverflowPopupMenu(
 
             Tab.STOPWATCH -> {
                 OverflowMenuItem(
-                    icon = Icons.Outlined.LightMode,
+                    icon = Icons.Rounded.LightMode,
                     label = "Keep screen on",
-                    trailingIcon = if (keepScreenOn) Icons.Outlined.Check else null,
+                    trailingIcon = if (keepScreenOn) Icons.Rounded.Check else null,
                     onClick = onToggleKeepScreenOn,
                 )
                 OverflowMenuItem(
-                    icon = Icons.Outlined.Settings,
+                    icon = Icons.Rounded.Settings,
                     label = "Settings",
                     onClick = onOpenMasterSettings,
                 )
