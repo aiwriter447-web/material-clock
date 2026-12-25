@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +79,8 @@ private val TightLines = LineHeightStyle(
     trim = LineHeightStyle.Trim.Both,
 )
 
+private val NoFontPadding = PlatformTextStyle(includeFontPadding = false)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldClockScreen(
@@ -90,6 +93,7 @@ fun WorldClockScreen(
     onTogglePin: (WorldCity) -> Unit,
     onDeleteSelected: (Set<String>) -> Unit,
     contentPadding: PaddingValues,
+    selectionRequestToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val use24h = when (settings.hourFormat) {
@@ -105,8 +109,15 @@ fun WorldClockScreen(
     val shiftedNow = nowUtcMillis + shift.value.roundToInt() * 60_000L
 
     var selectedCities by remember { mutableStateOf(emptySet<String>()) }
-    val inSelectionMode = selectedCities.isNotEmpty()
+    var manualSelectionMode by remember { mutableStateOf(false) }
+    val inSelectionMode = manualSelectionMode || selectedCities.isNotEmpty()
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectionRequestToken) {
+        if (selectionRequestToken > 0 && cities.isNotEmpty()) {
+            manualSelectionMode = true
+        }
+    }
 
     LaunchedEffect(inSelectionMode) {
         onSelectionChange(inSelectionMode)
@@ -114,6 +125,7 @@ fun WorldClockScreen(
 
     BackHandler(enabled = inSelectionMode) {
         selectedCities = emptySet()
+        manualSelectionMode = false
     }
 
     if (showBatchDeleteConfirm) {
@@ -137,6 +149,7 @@ fun WorldClockScreen(
                     onClick = {
                         onDeleteSelected(selectedCities)
                         selectedCities = emptySet()
+                        manualSelectionMode = false
                         showBatchDeleteConfirm = false
                     },
                     shape = CircleShape,
@@ -210,7 +223,7 @@ fun WorldClockScreen(
                             measurer = measurer,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 61.dp, end = 61.dp, top = 4.dp)
+                                .padding(horizontal = 61.dp)
                                 .aspectRatio(1f),
                         )
                     }
@@ -223,7 +236,10 @@ fun WorldClockScreen(
                 }
                 Text(
                     text = formatter.format(Instant.ofEpochMilli(shiftedNow)),
-                    style = MaterialTheme.typography.titleMedium.copy(lineHeightStyle = TightLines),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        lineHeightStyle = TightLines,
+                        platformStyle = NoFontPadding,
+                    ),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -236,7 +252,10 @@ fun WorldClockScreen(
                 val cityName = remember(home) { home.id.substringAfterLast('/').replace('_', ' ') }
                 Text(
                     text = cityName,
-                    style = MaterialTheme.typography.headlineMedium.copy(lineHeightStyle = TightLines),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        lineHeightStyle = TightLines,
+                        platformStyle = NoFontPadding,
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -254,7 +273,10 @@ fun WorldClockScreen(
                 }
                 Text(
                     text = zoneName,
-                    style = MaterialTheme.typography.titleMedium.copy(lineHeightStyle = TightLines),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        lineHeightStyle = TightLines,
+                        platformStyle = NoFontPadding,
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -312,7 +334,12 @@ fun WorldClockScreen(
                             icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
                             label = if (allSelected) "Deselect" else "Select all",
                             onClick = {
-                                selectedCities = if (allSelected) emptySet() else cities.map { it.key }.toSet()
+                                if (allSelected) {
+                                    selectedCities = emptySet()
+                                    manualSelectionMode = false
+                                } else {
+                                    selectedCities = cities.map { it.key }.toSet()
+                                }
                             },
                         ),
                         ToolbarAction(
@@ -323,6 +350,7 @@ fun WorldClockScreen(
                                     cities.find { it.key == k }?.let { if (it.pinnedAt == null) onTogglePin(it) }
                                 }
                                 selectedCities = emptySet()
+                                manualSelectionMode = false
                             },
                         ),
                         ToolbarAction(
@@ -333,6 +361,7 @@ fun WorldClockScreen(
                                     cities.find { it.key == k }?.let { if (it.pinnedAt != null) onTogglePin(it) }
                                 }
                                 selectedCities = emptySet()
+                                manualSelectionMode = false
                             },
                         ),
                         ToolbarAction(
@@ -390,6 +419,7 @@ private fun HomeDigitalClock(
                     fontSize = timeFontSize,
                     lineHeight = timeFontSize,
                     lineHeightStyle = TightLines,
+                    platformStyle = NoFontPadding,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 1.sp,
                     fontFeatureSettings = "tnum"
@@ -404,6 +434,8 @@ private fun HomeDigitalClock(
                     text = meridiem,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontSize = amPmFontSize,
+                        lineHeightStyle = TightLines,
+                        platformStyle = NoFontPadding,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     ),
