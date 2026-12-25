@@ -116,27 +116,26 @@ fun AlarmGroupsSheet(
                 )
             }
 
-            ListItem(
-                headlineContent = {
-                    Text(
-                        "Add group",
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent
-                ),
+            androidx.compose.foundation.layout.Spacer(
+                androidx.compose.ui.Modifier.padding(top = 12.dp)
+            )
+            Button(
+                onClick = { creating = true },
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { creating = true },
-            )
+                    .padding(horizontal = 16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+                Text(
+                    text = "Add group",
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 
