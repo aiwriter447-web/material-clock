@@ -110,6 +110,7 @@ fun AlarmsScreen(
     onSetEnabledSelected: (Set<Long>, Set<Long>, Boolean) -> Unit,
     onUngroupSelected: (Set<Long>, Set<Long>) -> Unit,
     contentPadding: PaddingValues,
+    selectionRequestToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val order = remember(weekStart) { weekStart.order(systemFirstDay()) }
@@ -148,11 +149,18 @@ fun AlarmsScreen(
 
     var selectedAlarms by remember { mutableStateOf(emptySet<Long>()) }
     var selectedGroups by remember { mutableStateOf(emptySet<Long>()) }
+    var manualSelectionMode by remember { mutableStateOf(false) }
 
     val inSelectionMode =
-        selectedAlarms.isNotEmpty() || selectedGroups.isNotEmpty()
+        manualSelectionMode || selectedAlarms.isNotEmpty() || selectedGroups.isNotEmpty()
 
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectionRequestToken) {
+        if (selectionRequestToken > 0 && (alarms.isNotEmpty() || groups.isNotEmpty())) {
+            manualSelectionMode = true
+        }
+    }
 
     LaunchedEffect(inSelectionMode) {
         onSelectionChange(inSelectionMode)
@@ -161,6 +169,7 @@ fun AlarmsScreen(
     BackHandler(enabled = inSelectionMode) {
         selectedAlarms = emptySet()
         selectedGroups = emptySet()
+        manualSelectionMode = false
     }
 
     if (showBatchDeleteConfirm) {
@@ -186,6 +195,7 @@ fun AlarmsScreen(
                         onDeleteSelected(selectedAlarms, selectedGroups)
                         selectedAlarms = emptySet()
                         selectedGroups = emptySet()
+                        manualSelectionMode = false
                         showBatchDeleteConfirm = false
                     },
                     shape = CircleShape,
@@ -356,6 +366,7 @@ fun AlarmsScreen(
                                 if (allSelected) {
                                     selectedAlarms = emptySet()
                                     selectedGroups = emptySet()
+                                    manualSelectionMode = false
                                 } else {
                                     selectedAlarms = alarms.map { it.id }.toSet()
                                     selectedGroups = groups.map { it.id }.toSet()
@@ -369,6 +380,7 @@ fun AlarmsScreen(
                                 onSetEnabledSelected(selectedAlarms, selectedGroups, true)
                                 selectedAlarms = emptySet()
                                 selectedGroups = emptySet()
+                                manualSelectionMode = false
                             },
                         ),
                         ToolbarAction(
@@ -378,6 +390,7 @@ fun AlarmsScreen(
                                 onSetEnabledSelected(selectedAlarms, selectedGroups, false)
                                 selectedAlarms = emptySet()
                                 selectedGroups = emptySet()
+                                manualSelectionMode = false
                             },
                         ),
                         ToolbarAction(
@@ -387,6 +400,7 @@ fun AlarmsScreen(
                                 onUngroupSelected(selectedAlarms, selectedGroups)
                                 selectedAlarms = emptySet()
                                 selectedGroups = emptySet()
+                                manualSelectionMode = false
                             },
                         ),
                         ToolbarAction(
