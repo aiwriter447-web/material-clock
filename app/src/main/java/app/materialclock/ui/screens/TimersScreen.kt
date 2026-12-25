@@ -652,16 +652,10 @@ private fun SetTimer(
 
         val presetsBlock: @Composable (Boolean) -> Unit = { compactPresets ->
             PresetGrid(
-                presets = displayPresets,
+                presets = presets,
                 selectedPresets = selectedPresets,
                 inSelectionMode = inSelectionMode,
-                onToggleSelect = { id ->
-                    selectedPresets = if (id in selectedPresets) {
-                        selectedPresets - id
-                    } else {
-                        selectedPresets + id
-                    }
-                },
+                onToggleSelect = onToggleSelectPreset,
                 onStart = onStartPreset,
                 onEdit = onEditPreset,
                 compact = compactPresets
