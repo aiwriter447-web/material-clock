@@ -1,18 +1,30 @@
 package app.materialclock.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,28 +33,31 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,35 +66,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.materialclock.core.WorldCity
 import app.materialclock.data.HourFormat
 import app.materialclock.data.WorldClockSettings
 import app.materialclock.data.WorldClockStyle
+import app.materialclock.ui.BottomSelectionBar
+import app.materialclock.ui.ToolbarAction
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 
-private val WorldDeleteColor = Color(0xFFB3261E)
+// Exact uniform vertical spacing used between adjacent CityCards and every header element.
+private val WORLD_VERTICAL_SPACING = 10.dp
 
-// Text with no spare space above or below its letters, so the gap between two lines of the home
-// texts is the 10 dp of the list and nothing more.
-private val TightLines = LineHeightStyle(
-    alignment = LineHeightStyle.Alignment.Center,
-    trim = LineHeightStyle.Trim.Both,
-)
-
-private val NoFontPadding = PlatformTextStyle(includeFontPadding = false)
+// Consolidated CityCard dimensions and constants.
+private val CITY_CARD_HEIGHT = 116.dp
+private val CITY_CARD_CORNER = 28.dp
+private const val CITY_CARD_OPACITY = 0.76f
+private val CityJellySpring = spring<Float>(dampingRatio = 0.5f, stiffness = 480f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,7 +112,6 @@ fun WorldClockScreen(
     onTogglePin: (WorldCity) -> Unit,
     onDeleteSelected: (Set<String>) -> Unit,
     contentPadding: PaddingValues,
-    selectionRequestToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val use24h = when (settings.hourFormat) {
@@ -104,20 +122,9 @@ fun WorldClockScreen(
 
     val measurer = rememberTextMeasurer()
 
-    // How far every clock is moved, in minutes (animated, so the ruler can glide and settle).
-    val shift = remember { Animatable(0f) }
-    val shiftedNow = nowUtcMillis + shift.value.roundToInt() * 60_000L
-
     var selectedCities by remember { mutableStateOf(emptySet<String>()) }
-    var manualSelectionMode by remember { mutableStateOf(false) }
-    val inSelectionMode = manualSelectionMode || selectedCities.isNotEmpty()
+    val inSelectionMode = selectedCities.isNotEmpty()
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
-
-    LaunchedEffect(selectionRequestToken) {
-        if (selectionRequestToken > 0 && cities.isNotEmpty()) {
-            manualSelectionMode = true
-        }
-    }
 
     LaunchedEffect(inSelectionMode) {
         onSelectionChange(inSelectionMode)
@@ -125,81 +132,43 @@ fun WorldClockScreen(
 
     BackHandler(enabled = inSelectionMode) {
         selectedCities = emptySet()
-        manualSelectionMode = false
     }
 
     if (showBatchDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
-            title = {
-                Text(
-                    text = "Delete Cities?",
-                    style = MaterialTheme.typography.headlineSmall
-                )
-            },
-            text = {
-                val count = selectedCities.size
-                Text(
-                    text = "Are you sure you want to delete the selected ${if (count == 1) "1 city" else "$count cities"}?",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
+            title = { Text("Delete Cities") },
+            text = { Text("Are you sure you want to delete the selected ${selectedCities.size} cities?") },
             confirmButton = {
-                Surface(
+                TextButton(
                     onClick = {
                         onDeleteSelected(selectedCities)
                         selectedCities = emptySet()
-                        manualSelectionMode = false
                         showBatchDeleteConfirm = false
-                    },
-                    shape = CircleShape,
-                    color = WorldDeleteColor,
-                    contentColor = Color.White,
-                    shadowElevation = 0.dp
-                ) {
-                    Text(
-                        text = "Delete",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 11.dp)
-                    )
-                }
+                    }
+                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                Surface(
-                    onClick = { showBatchDeleteConfirm = false },
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    border = BorderStroke(
-                        width = 1.25.dp,
-                        color = MaterialTheme.colorScheme.outline
-                    ),
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Text(
-                        text = "Cancel",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
-                    )
-                }
+                TextButton(onClick = { showBatchDeleteConfirm = false }) { Text("Cancel") }
             }
         )
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
 
+        // The map sits behind everything, centred on the user's home time zone.
+        val homeCentre = remember(home) { homeMapCentre(home) }
+        WorldMapBackground(
+            homeLongitude = homeCentre.first,
+            homeLatitude = homeCentre.second,
+            modifier = Modifier.fillMaxSize()
+        )
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(WORLD_VERTICAL_SPACING),
         ) {
-            // The home clock, then its date, its city and its time zone, then the ruler: every gap
-            // between them is the same 10 dp as the gap between two city cards.
             item(key = "main-clock", contentType = "header") {
                 Crossfade(
                     targetState = settings.style,
@@ -207,88 +176,47 @@ fun WorldClockScreen(
                     label = "clockStyleCrossfade"
                 ) { style ->
                     if (style == WorldClockStyle.DIGITAL) {
-                        HomeDigitalClock(
-                            home = home,
-                            nowUtcMillis = shiftedNow,
-                            use24h = use24h,
-                            showSeconds = settings.showSeconds,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(WORLD_VERTICAL_SPACING),
+                        ) {
+                            HomeDigitalClock(
+                                home = home,
+                                nowUtcMillis = nowUtcMillis,
+                                use24h = use24h,
+                                showSeconds = settings.showSeconds,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                            )
+                            HomeInfo(
+                                home = home,
+                                nowUtcMillis = nowUtcMillis,
+                            )
+                        }
                     } else {
-                        CityDial(
-                            cities = cities,
-                            nowUtcMillis = shiftedNow,
-                            measurer = measurer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 61.dp)
-                                .aspectRatio(1f),
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(WORLD_VERTICAL_SPACING),
+                        ) {
+                            CityDial(
+                                cities = cities,
+                                nowUtcMillis = nowUtcMillis,
+                                measurer = measurer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 61.dp)
+                                    .aspectRatio(1f),
+                            )
+                            HomeInfo(
+                                home = home,
+                                nowUtcMillis = nowUtcMillis,
+                            )
+                        }
                     }
                 }
-            }
-
-            item(key = "home-date", contentType = "homeText") {
-                val formatter = remember(home) {
-                    DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()).withZone(home)
-                }
-                Text(
-                    text = formatter.format(Instant.ofEpochMilli(shiftedNow)),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        lineHeightStyle = TightLines,
-                        platformStyle = NoFontPadding,
-                    ),
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            item(key = "home-city", contentType = "homeText") {
-                val cityName = remember(home) { home.id.substringAfterLast('/').replace('_', ' ') }
-                Text(
-                    text = cityName,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        lineHeightStyle = TightLines,
-                        platformStyle = NoFontPadding,
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            item(key = "home-zone", contentType = "homeText") {
-                // "India Standard Time" ("British Summer Time" in summer), not just the zone's id.
-                val locale = Locale.getDefault()
-                val zoneName = run {
-                    val tz = java.util.TimeZone.getTimeZone(home.id)
-                    tz.getDisplayName(tz.inDaylightTime(java.util.Date(shiftedNow)), java.util.TimeZone.LONG, locale)
-                }
-                Text(
-                    text = zoneName,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        lineHeightStyle = TightLines,
-                        platformStyle = NoFontPadding,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            item(key = "time-shift", contentType = "shift") {
-                TimeShiftSlider(
-                    shift = shift,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
             }
 
             items(cities, key = { it.key }, contentType = { "city" }) { city ->
@@ -297,7 +225,7 @@ fun WorldClockScreen(
                 CityCard(
                     city = city,
                     home = home,
-                    nowUtcMillis = shiftedNow,
+                    nowUtcMillis = nowUtcMillis,
                     use24h = use24h,
                     showSeconds = settings.showSeconds,
                     isSelected = isSelected,
@@ -310,70 +238,49 @@ fun WorldClockScreen(
             }
         }
 
-        AnimatedVisibility(
+        val allSelected = cities.isNotEmpty() && selectedCities.size == cities.size
+        BottomSelectionBar(
             visible = inSelectionMode,
-            enter = fadeIn(spring()) + slideInVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy)) { it },
-            exit = fadeOut(spring()) + slideOutVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy)) { it },
+            actions = listOf(
+                ToolbarAction(
+                    icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
+                    label = if (allSelected) "Deselect" else "Select all",
+                    onClick = {
+                        selectedCities = if (allSelected) emptySet() else cities.map { it.key }.toSet()
+                    },
+                ),
+                ToolbarAction(
+                    icon = Icons.Rounded.PushPin,
+                    label = "Pin",
+                    onClick = {
+                        selectedCities.forEach { k ->
+                            cities.find { it.key == k }?.let { if (it.pinnedAt == null) onTogglePin(it) }
+                        }
+                        selectedCities = emptySet()
+                    },
+                ),
+                ToolbarAction(
+                    icon = Icons.Outlined.PushPin,
+                    label = "Unpin",
+                    onClick = {
+                        selectedCities.forEach { k ->
+                            cities.find { it.key == k }?.let { if (it.pinnedAt != null) onTogglePin(it) }
+                        }
+                        selectedCities = emptySet()
+                    },
+                ),
+                ToolbarAction(
+                    icon = Icons.Rounded.Delete,
+                    label = "Delete",
+                    onClick = { showBatchDeleteConfirm = true },
+                    tint = MaterialTheme.colorScheme.error,
+                ),
+            ),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 20.dp)
-        ) {
-            val allSelected = selectedCities.size == cities.size
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                SelectionToolbar(
-                    actions = listOf(
-                        ToolbarAction(
-                            icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
-                            label = if (allSelected) "Deselect" else "Select all",
-                            onClick = {
-                                if (allSelected) {
-                                    selectedCities = emptySet()
-                                    manualSelectionMode = false
-                                } else {
-                                    selectedCities = cities.map { it.key }.toSet()
-                                }
-                            },
-                        ),
-                        ToolbarAction(
-                            icon = Icons.Rounded.PushPin,
-                            label = "Pin",
-                            onClick = {
-                                selectedCities.forEach { k ->
-                                    cities.find { it.key == k }?.let { if (it.pinnedAt == null) onTogglePin(it) }
-                                }
-                                selectedCities = emptySet()
-                                manualSelectionMode = false
-                            },
-                        ),
-                        ToolbarAction(
-                            icon = Icons.Outlined.PushPin,
-                            label = "Unpin",
-                            onClick = {
-                                selectedCities.forEach { k ->
-                                    cities.find { it.key == k }?.let { if (it.pinnedAt != null) onTogglePin(it) }
-                                }
-                                selectedCities = emptySet()
-                                manualSelectionMode = false
-                            },
-                        ),
-                        ToolbarAction(
-                            icon = Icons.Rounded.Delete,
-                            label = "Delete",
-                            onClick = { showBatchDeleteConfirm = true },
-                            tint = MaterialTheme.colorScheme.error,
-                        ),
-                    )
-                )
-            }
-        }
+                .padding(bottom = 6.dp)
+        )
     }
 }
 
@@ -403,50 +310,92 @@ private fun HomeDigitalClock(
     val amPmFontSize = if (showSeconds) 24.sp else 32.sp
     val amPmBottomPadding = if (showSeconds) 10.dp else 14.dp
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.Bottom,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Text(
+            text = timeText,
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontSize = timeFontSize,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.sp,
+                fontFeatureSettings = "tnum",
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
+            color = ink,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (!use24h) {
+            Spacer(Modifier.width(8.dp))
             Text(
-                text = timeText,
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontSize = timeFontSize,
-                    lineHeight = timeFontSize,
-                    lineHeightStyle = TightLines,
-                    platformStyle = NoFontPadding,
-                    fontWeight = FontWeight.Medium,
+                text = meridiem,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = amPmFontSize,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
-                    fontFeatureSettings = "tnum"
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
                 color = ink,
                 maxLines = 1,
                 softWrap = false,
+                modifier = Modifier.padding(bottom = amPmBottomPadding)
             )
-            if (!use24h) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = meridiem,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = amPmFontSize,
-                        lineHeightStyle = TightLines,
-                        platformStyle = NoFontPadding,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    ),
-                    color = ink,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(bottom = amPmBottomPadding)
-                )
-            }
         }
+    }
+}
 
+/**
+ * Under the home clock, in both styles, spaced uniformly with [WORLD_VERTICAL_SPACING]:
+ *     Date
+ *     City Name
+ *     Timezone Name
+ */
+@Composable
+private fun HomeInfo(
+    home: ZoneId,
+    nowUtcMillis: Long,
+    modifier: Modifier = Modifier,
+) {
+    val locale = Locale.getDefault()
+    val cityName = remember(home) { home.id.substringAfterLast('/').replace('_', ' ') }
+    val formatter = remember(home, locale) {
+        DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale).withZone(home)
+    }
+    val zoneName = run {
+        val tz = java.util.TimeZone.getTimeZone(home.id)
+        tz.getDisplayName(tz.inDaylightTime(java.util.Date(nowUtcMillis)), java.util.TimeZone.LONG, locale)
+    }
+    val noFontPadding = remember { PlatformTextStyle(includeFontPadding = false) }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(WORLD_VERTICAL_SPACING),
+    ) {
+        Text(
+            text = formatter.format(Instant.ofEpochMilli(nowUtcMillis)),
+            style = MaterialTheme.typography.bodyLarge.copy(platformStyle = noFontPadding),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            text = cityName,
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Bold,
+                platformStyle = noFontPadding,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Text(
+            text = zoneName,
+            style = MaterialTheme.typography.titleMedium.copy(platformStyle = noFontPadding),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -457,8 +406,7 @@ private fun CityDial(
     measurer: TextMeasurer,
     modifier: Modifier = Modifier
 ) {
-    // The dial's face is solid.
-    val face = MaterialTheme.colorScheme.surfaceContainerHighest
+    val face = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.76f)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
     val ghost = MaterialTheme.colorScheme.onSurfaceVariant
@@ -534,5 +482,285 @@ private fun CityDial(
             }
         }
         drawCircle(accent, radius = 7.dp.toPx(), center = centerPoint)
+    }
+}
+
+/**
+ * Consolidated CityCard with borderless Material 3 container selection
+ * and an inside-left circular checkmark indicator during selection mode.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun CityCard(
+    city: WorldCity,
+    home: ZoneId,
+    nowUtcMillis: Long,
+    use24h: Boolean,
+    showSeconds: Boolean,
+    isSelected: Boolean,
+    inSelectionMode: Boolean,
+    onToggleSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val local = city.timeAt(nowUtcMillis)
+    val night = city.isNight(nowUtcMillis)
+    val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = CityJellySpring,
+        label = "cityCardScale"
+    )
+
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = CITY_CARD_OPACITY)
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "cityCardContainer"
+    )
+    val inkColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "cityCardInk"
+    )
+    val softInkColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "cityCardSoftInk"
+    )
+
+    val badgeColor = if (night) {
+        if (darkTheme) Color(0xFF2B3552) else Color(0xFFDDE4F5)
+    } else {
+        if (darkTheme) Color(0xFF4A3A16) else Color(0xFFFFEBC9)
+    }
+    val badgeIconColor = if (night) {
+        if (darkTheme) Color(0xFFB4C6F7) else Color(0xFF53679A)
+    } else {
+        if (darkTheme) Color(0xFFFFC857) else Color(0xFFF0A000)
+    }
+
+    val timeOnly = buildString {
+        val hour = if (use24h) local.hour else (local.hour % 12).takeIf { it != 0 } ?: 12
+        if (use24h) {
+            append(String.format(Locale.getDefault(), "%02d:%02d", hour, local.minute))
+        } else {
+            append(String.format(Locale.getDefault(), "%d:%02d", hour, local.minute))
+        }
+        if (showSeconds) append(String.format(Locale.getDefault(), ":%02d", local.second))
+    }
+    val amPm = if (use24h) "" else if (local.hour < 12) "am" else "pm"
+
+    val instant = Instant.ofEpochMilli(nowUtcMillis)
+    val diffSeconds = city.zone.rules.getOffset(instant).totalSeconds -
+        home.rules.getOffset(instant).totalSeconds
+    val diffString = if (diffSeconds == 0) {
+        "Same time as home"
+    } else {
+        val totalMins = kotlin.math.abs(diffSeconds) / 60
+        val h = totalMins / 60
+        val m = totalMins % 60
+        val direction = if (diffSeconds > 0) "ahead" else "behind"
+        val parts = buildList {
+            if (h > 0) add(if (h == 1) "1 hr" else "$h hrs")
+            if (m > 0) add(if (m == 1) "1 min" else "$m mins")
+        }
+        "${parts.joinToString(" ")} $direction"
+    }
+    val countryString = city.country.ifBlank { city.region }
+
+    val timeStyle = if (showSeconds) {
+        MaterialTheme.typography.headlineMedium
+    } else {
+        MaterialTheme.typography.headlineLarge
+    }
+
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(CITY_CARD_CORNER),
+        border = null,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .heightIn(min = CITY_CARD_HEIGHT)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { if (inSelectionMode) onToggleSelect() },
+                onLongClick = onToggleSelect
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 22.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedVisibility(
+                visible = inSelectionMode,
+                enter = expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) + fadeIn(tween(150)),
+                exit = shrinkHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) + fadeOut(tween(120)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        border = if (isSelected) null else BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.size(24.dp),
+                    ) {
+                        if (isSelected) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = city.city,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = inkColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (city.pinnedAt != null) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Pinned",
+                                tint = softInkColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Surface(
+                        shape = CircleShape,
+                        color = badgeColor,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp)) {
+                            AnimatedContent(
+                                targetState = night,
+                                transitionSpec = {
+                                    (fadeIn(tween(220)) + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy))) togetherWith
+                                        (fadeOut(tween(140)) + scaleOut(tween(140)))
+                                },
+                                label = "cityCardSunMoon"
+                            ) { isNight ->
+                                Icon(
+                                    imageVector = if (isNight) Icons.Outlined.Bedtime else Icons.Outlined.LightMode,
+                                    contentDescription = if (isNight) "Night" else "Day",
+                                    tint = badgeIconColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.size(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = timeOnly,
+                            style = timeStyle.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = inkColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        if (amPm.isNotEmpty()) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = amPm,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                color = inkColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 14.dp, bottom = 2.dp),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            Text(
+                                text = countryString,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = softInkColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    velocity = 30.dp
+                                )
+                            )
+                        }
+                        Spacer(Modifier.size(2.dp))
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            Text(
+                                text = diffString,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) inkColor else MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    velocity = 30.dp
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
