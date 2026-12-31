@@ -1,7 +1,6 @@
 package app.materialclock.ui.sheets
 
 import android.app.Activity
-import android.app.NotificationManager
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
@@ -11,18 +10,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -50,9 +46,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -60,22 +59,14 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.BrightnessLow
-import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DateRange
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.HourglassFull
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MusicNote
@@ -86,7 +77,6 @@ import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TimerOff
@@ -95,29 +85,26 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -134,22 +121,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
-import app.materialclock.alarm.AlarmScheduler
-import app.materialclock.core.TimerPreset
 import app.materialclock.data.ClockSettings
 import app.materialclock.data.DarkMode
 import app.materialclock.data.DismissMethod
 import app.materialclock.data.HourFormat
-import app.materialclock.data.ScreensaverBackgroundType
-import app.materialclock.data.ScreensaverSettings
 import app.materialclock.data.WeekStart
 import app.materialclock.data.WorldClockStyle
+import app.materialclock.ui.AlarmFilledCustom
+import app.materialclock.ui.TimerFilledCustom
 import app.materialclock.ui.theme.Palette
 import app.materialclock.widget.WidgetEntryPoints
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
-/* Living Flow - Fluid Motion Physics and Expressive Segmented Shapes */
+/* ── Living Flow - Fluid Motion Physics & Expressive Segmented Shapes ─────────────── */
 
 private fun <T> fluidSpring() = spring<T>(
     dampingRatio = 0.84f,
@@ -177,30 +162,18 @@ private fun segmentedShape(index: Int, count: Int): Shape {
     }
 }
 
-private enum class MasterSettingsPage(val title: String) {
-    HOME("Settings"),
-    DISPLAY("Display"),
-    WIDGETS("Widgets"),
-    ALARMS("Alarm settings"),
-    WORLD("World clock settings"),
-    TIMERS("Timer settings"),
-    APP_INFO("App & Info"),
-    PERMISSIONS("Permissions"),
+private enum class SettingsSubPage {
+    HOME,
+    ALARM,
+    WORLD,
+    TIMER,
+}
+
+private enum class AppInfoTab(val title: String) {
     PRIVACY("Privacy Policy"),
     LICENCES("Licences"),
     ABOUT("About"),
 }
-
-private val PRIVACY_POLICY_PARAGRAPHS = listOf(
-    "Your privacy is important. Material Clock is designed to operate entirely on your device without requiring an account, collecting personal information or tracking your activity.",
-    "The application does not include analytics, advertising identifiers, crash-reporting services or other third-party tracking technologies.",
-    "Material Clock does not request the Android INTERNET permission. As a result, the application cannot establish ordinary network connections or transmit information directly to external servers.",
-    "Your alarms, timers, world clocks and application preferences are stored locally within the application's private storage. This information is not accessible to other ordinary applications.",
-    "If Android device backup is enabled, eligible application data may be included in backups managed by the operating system. Backup availability and behaviour depend on your device settings and Android version.",
-    "Uninstalling the application removes its locally stored application data. Previously created system backups may remain subject to your device's backup settings.",
-    "Alarm and timer sounds are selected from audio resources available on your device. The application stores the selected sound reference rather than copying the original audio file.",
-    "Material Clock is designed to provide its core features without requiring an internet connection.",
-)
 
 @Composable
 private fun ExpressiveSheetHeader(
@@ -210,18 +183,18 @@ private fun ExpressiveSheetHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         if (onBack != null) {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.align(Alignment.CenterStart)
+                modifier = Modifier.align(Alignment.CenterStart),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -233,9 +206,7 @@ private fun ExpressiveSheetHeader(
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = if (onBack != null) 48.dp else 12.dp)
+            modifier = Modifier.padding(horizontal = if (onBack != null) 48.dp else 8.dp),
         )
     }
 }
@@ -273,8 +244,6 @@ private fun SegmentedSurface(
         label = "segmentedItemScale"
     )
 
-    val shape = segmentedShape(index, count)
-
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -283,7 +252,7 @@ private fun SegmentedSurface(
                 scaleX = scale
                 scaleY = scale
             },
-        shape = shape,
+        shape = segmentedShape(index, count),
         color = containerColor,
         onClick = onClick ?: {},
         enabled = onClick != null,
@@ -525,7 +494,7 @@ private fun <T> SegmentedChoiceRow(
     }
 }
 
-/* 0. Master Settings Sheet (Living Flow Navigation Hub) */
+/* ── Unified Master Settings Sheet (Inline Controls + Sub-Pages + Swipeable Info) ─── */
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -536,16 +505,14 @@ fun MasterSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var currentPage by rememberSaveable { mutableStateOf(MasterSettingsPage.HOME) }
+    var currentSubPage by rememberSaveable { mutableStateOf(SettingsSubPage.HOME) }
+    var infoSheetInitialTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var pickingHome by rememberSaveable { mutableStateOf(false) }
 
-    val appVersion = remember {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "1.0"
-    }
+    val hasFullScreenSetting = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val permissionsCount = if (hasFullScreenSetting) 3 else 2
 
-    val timerSoundPicker = rememberLauncherForActivityResult(
+    val soundLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -559,154 +526,127 @@ fun MasterSettingsSheet(
         }
     }
 
-    val timerSoundLabel = remember(settings.timers.soundUri) {
-        when (val u = settings.timers.soundUri) {
-            null -> "Default alarm sound"
-            SILENT -> "Silent"
-            else -> runCatching {
-                RingtoneManager.getRingtone(context, Uri.parse(u))?.getTitle(context)
-            }.getOrNull() ?: "Default alarm sound"
-        }
-    }
-
-    val backDestination: (MasterSettingsPage) -> MasterSettingsPage? = { page ->
-        when (page) {
-            MasterSettingsPage.HOME -> null
-            MasterSettingsPage.PERMISSIONS,
-            MasterSettingsPage.PRIVACY,
-            MasterSettingsPage.LICENCES,
-            MasterSettingsPage.ABOUT -> MasterSettingsPage.APP_INFO
-            else -> MasterSettingsPage.HOME
-        }
+    // Back press/gesture inside any Clock sub-setting navigates back to Master Settings
+    BackHandler(enabled = currentSubPage != SettingsSubPage.HOME) {
+        currentSubPage = SettingsSubPage.HOME
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-        modifier = Modifier.statusBarsPadding()
-    ) {
-        BackHandler(enabled = true) {
-            val parent = backDestination(currentPage)
-            if (parent != null) {
-                currentPage = parent
+        onDismissRequest = {
+            if (currentSubPage != SettingsSubPage.HOME) {
+                currentSubPage = SettingsSubPage.HOME
             } else {
                 onDismiss()
             }
-        }
-
+        },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.statusBarsPadding()
+    ) {
         AnimatedContent(
-            targetState = currentPage,
+            targetState = currentSubPage,
             transitionSpec = {
-                val forward = targetState != MasterSettingsPage.HOME &&
-                    backDestination(initialState) != targetState
+                val forward = targetState != SettingsSubPage.HOME
                 if (forward) {
-                    (slideInHorizontally(animationSpec = fluidSpring()) { fullWidth -> (fullWidth * 0.35f).toInt() } +
+                    (slideInHorizontally(animationSpec = fluidSpring()) { (it * 0.35f).toInt() } +
                         scaleIn(animationSpec = fluidSpring(), initialScale = 0.96f) +
                         fadeIn(animationSpec = tween(260))) togetherWith
-                        (slideOutHorizontally(animationSpec = fluidSpring()) { fullWidth -> -(fullWidth * 0.25f).toInt() } +
+                        (slideOutHorizontally(animationSpec = fluidSpring()) { -(it * 0.25f).toInt() } +
                             scaleOut(animationSpec = fluidSpring(), targetScale = 0.96f) +
-                            fadeOut(animationSpec = tween(190)))
+                            fadeOut(animationSpec = tween(180)))
                 } else {
-                    (slideInHorizontally(animationSpec = fluidSpring()) { fullWidth -> -(fullWidth * 0.35f).toInt() } +
+                    (slideInHorizontally(animationSpec = fluidSpring()) { -(it * 0.35f).toInt() } +
                         scaleIn(animationSpec = fluidSpring(), initialScale = 0.96f) +
                         fadeIn(animationSpec = tween(260))) togetherWith
-                        (slideOutHorizontally(animationSpec = fluidSpring()) { fullWidth -> (fullWidth * 0.25f).toInt() } +
+                        (slideOutHorizontally(animationSpec = fluidSpring()) { (it * 0.25f).toInt() } +
                             scaleOut(animationSpec = fluidSpring(), targetScale = 0.96f) +
-                            fadeOut(animationSpec = tween(190)))
+                            fadeOut(animationSpec = tween(180)))
                 }
             },
-            label = "masterSettingsFluidFlow"
+            label = "masterSettingsSubpageFlow"
         ) { page ->
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                item {
-                    val parent = backDestination(page)
-                    ExpressiveSheetHeader(
-                        title = page.title,
-                        onBack = parent?.let { target -> { currentPage = target } }
-                    )
-                }
-
-                when (page) {
-                    MasterSettingsPage.HOME -> {
-                        displaySettingsItems(settings = settings, onChange = onChange)
-
-                        item { ExpressiveSectionHeader("Clock settings") }
+            when (page) {
+                SettingsSubPage.HOME -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 36.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         item {
-                            SegmentedNavigateRow(
-                                index = 0,
-                                count = 3,
-                                icon = Icons.Rounded.Alarm,
-                                title = "Alarm setting",
-                                subtitle = "Groups, sound, snooze and behavior",
-                                onClick = { currentPage = MasterSettingsPage.ALARMS },
-                            )
-                        }
-                        item {
-                            SegmentedNavigateRow(
-                                index = 1,
-                                count = 3,
-                                icon = Icons.Rounded.Public,
-                                title = "World clock setting",
-                                subtitle = "Style, time format and home clock",
-                                onClick = { currentPage = MasterSettingsPage.WORLD },
-                            )
-                        }
-                        item {
-                            SegmentedNavigateRow(
-                                index = 2,
-                                count = 3,
-                                icon = Icons.Rounded.HourglassFull,
-                                title = "Timer setting",
-                                subtitle = "Timer sound, vibrate and volume",
-                                onClick = { currentPage = MasterSettingsPage.TIMERS },
-                            )
+                            ExpressiveSheetHeader("Settings")
                         }
 
-                        item { ExpressiveSectionHeader("More") }
+                        // Inline Controls: Display Mode & Pure Black
+                        item { ExpressiveSectionHeader("Display Mode") }
                         item {
-                            SegmentedNavigateRow(
+                            SegmentedChoiceRow(
                                 index = 0,
                                 count = 2,
-                                icon = Icons.Rounded.Widgets,
-                                title = "Widgets",
-                                subtitle = if (WidgetEntryPoints.canPin(context)) {
-                                    "Add a clock widget to home screen"
-                                } else {
-                                    "Add from your launcher's widget picker"
+                                icon = Icons.Rounded.DarkMode,
+                                title = "Theme",
+                                value = settings.theme.darkMode,
+                                options = DarkMode.entries,
+                                label = { it.label },
+                                onSelect = { v: DarkMode ->
+                                    onChange { it.copy(theme = it.theme.copy(darkMode = v)) }
                                 },
-                                onClick = {
-                                    if (WidgetEntryPoints.canPin(context)) {
-                                        WidgetEntryPoints.requestPin(context)
-                                    } else {
-                                        currentPage = MasterSettingsPage.WIDGETS
+                            )
+                        }
+                        item {
+                            SegmentedSwitchRow(
+                                index = 1,
+                                count = 2,
+                                icon = Icons.Rounded.Contrast,
+                                title = "Pure black",
+                                subtitle = "True black surfaces in dark mode for OLED",
+                                checked = settings.theme.amoledBlack,
+                                onChange = { v: Boolean ->
+                                    onChange { it.copy(theme = it.theme.copy(amoledBlack = v)) }
+                                },
+                            )
+                        }
+
+                        // Inline Controls: Theme Colors
+                        item { ExpressiveSectionHeader("Theme Colors") }
+                        item {
+                            SegmentedSurface(index = 0, count = 1) {
+                                Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Palette,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Text(
+                                            text = "Color scheme",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
-                                },
-                            )
+                                    PaletteRow(
+                                        dynamic = settings.theme.dynamicColor,
+                                        selected = settings.theme.palette,
+                                        onDynamic = {
+                                            onChange { it.copy(theme = it.theme.copy(dynamicColor = true)) }
+                                        },
+                                        onSelect = { v: Palette ->
+                                            onChange {
+                                                it.copy(theme = it.theme.copy(palette = v, dynamicColor = false))
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
-                        item {
-                            SegmentedNavigateRow(
-                                index = 1,
-                                count = 2,
-                                icon = Icons.Rounded.Info,
-                                title = "App & Info",
-                                subtitle = "Permissions, privacy policy, licences and version $appVersion",
-                                onClick = { currentPage = MasterSettingsPage.APP_INFO },
-                            )
-                        }
-                    }
 
-                    MasterSettingsPage.DISPLAY -> {
-                        displaySettingsItems(settings = settings, onChange = onChange)
-                    }
-
-                    MasterSettingsPage.WIDGETS -> {
-                        item { ExpressiveSectionHeader("Home Screen Widgets") }
+                        // Inline Controls: Widgets
+                        item { ExpressiveSectionHeader("Widgets") }
                         item {
                             if (WidgetEntryPoints.canPin(context)) {
                                 SegmentedNavigateRow(
@@ -714,7 +654,7 @@ fun MasterSettingsSheet(
                                     count = 1,
                                     icon = Icons.Rounded.Widgets,
                                     title = "Add a clock widget",
-                                    subtitle = "Long-press on home screen to customize",
+                                    subtitle = "Add a clock widget to home screen",
                                     onClick = { WidgetEntryPoints.requestPin(context) },
                                 )
                             } else {
@@ -728,182 +668,148 @@ fun MasterSettingsSheet(
                                 )
                             }
                         }
-                    }
 
-                    MasterSettingsPage.ALARMS -> {
+                        // Clock Settings (dedicated sub-settings pages)
+                        item { ExpressiveSectionHeader("Clock Settings") }
+                        item {
+                            SegmentedNavigateRow(
+                                index = 0,
+                                count = 3,
+                                icon = AlarmFilledCustom,
+                                title = "Alarm setting",
+                                subtitle = "Groups, sound, snooze and behavior",
+                                onClick = { currentSubPage = SettingsSubPage.ALARM },
+                            )
+                        }
+                        item {
+                            SegmentedNavigateRow(
+                                index = 1,
+                                count = 3,
+                                icon = Icons.Rounded.Public,
+                                title = "World clock setting",
+                                subtitle = "Style, time format and home clock",
+                                onClick = { currentSubPage = SettingsSubPage.WORLD },
+                            )
+                        }
+                        item {
+                            SegmentedNavigateRow(
+                                index = 2,
+                                count = 3,
+                                icon = TimerFilledCustom,
+                                title = "Timer setting",
+                                subtitle = "Timer sound, vibrate and volume",
+                                onClick = { currentSubPage = SettingsSubPage.TIMER },
+                            )
+                        }
+
+                        // App & Info: Inline Permissions
+                        item { ExpressiveSectionHeader("Permissions") }
+                        item { NotificationPermissionRow(index = 0, count = permissionsCount) }
+                        item { ExactAlarmPermissionRow(index = 1, count = permissionsCount) }
+                        if (hasFullScreenSetting) {
+                            item { FullScreenIntentRow(index = 2, count = permissionsCount) }
+                        }
+
+                        // App & Info: Privacy Policy, Licences, About (opens single swipeable bottom sheet)
+                        item { ExpressiveSectionHeader("App & Info") }
+                        item {
+                            SegmentedNavigateRow(
+                                index = 0,
+                                count = 3,
+                                icon = Icons.Rounded.PrivacyTip,
+                                title = "Privacy Policy",
+                                subtitle = "On-device privacy details",
+                                onClick = { infoSheetInitialTab = AppInfoTab.PRIVACY.ordinal },
+                            )
+                        }
+                        item {
+                            SegmentedNavigateRow(
+                                index = 1,
+                                count = 3,
+                                icon = Icons.Rounded.Gavel,
+                                title = "Licences",
+                                subtitle = "Open-source licences and bundled assets",
+                                onClick = { infoSheetInitialTab = AppInfoTab.LICENCES.ordinal },
+                            )
+                        }
+                        item {
+                            SegmentedNavigateRow(
+                                index = 2,
+                                count = 3,
+                                icon = Icons.Rounded.Info,
+                                title = "About",
+                                subtitle = "Material Clock - Version 0.1.0",
+                                onClick = { infoSheetInitialTab = AppInfoTab.ABOUT.ordinal },
+                            )
+                        }
+                    }
+                }
+
+                SettingsSubPage.ALARM -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 36.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        item {
+                            ExpressiveSheetHeader(
+                                title = "Alarm setting",
+                                onBack = { currentSubPage = SettingsSubPage.HOME }
+                            )
+                        }
                         alarmSettingsItems(
                             settings = settings,
                             onChange = onChange,
                             onManageGroups = onManageGroups,
                         )
                     }
+                }
 
-                    MasterSettingsPage.WORLD -> {
+                SettingsSubPage.WORLD -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 36.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        item {
+                            ExpressiveSheetHeader(
+                                title = "World clock setting",
+                                onBack = { currentSubPage = SettingsSubPage.HOME }
+                            )
+                        }
                         worldSettingsItems(
                             settings = settings,
                             onChange = onChange,
-                            onPickHomeZone = { pickingHome = true },
+                            onPickHome = { pickingHome = true },
                         )
                     }
+                }
 
-                    MasterSettingsPage.TIMERS -> {
+                SettingsSubPage.TIMER -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 36.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        item {
+                            ExpressiveSheetHeader(
+                                title = "Timer setting",
+                                onBack = { currentSubPage = SettingsSubPage.HOME }
+                            )
+                        }
                         timerSettingsItems(
                             settings = settings,
-                            soundLabel = timerSoundLabel,
+                            onChange = onChange,
                             onPickSound = {
-                                timerSoundPicker.launch(
+                                soundLauncher.launch(
                                     Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Timer sound")
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
                                 )
-                            },
-                            onChange = onChange,
+                            }
                         )
-                    }
-
-                    MasterSettingsPage.APP_INFO -> {
-                        item { ExpressiveSectionHeader("App & Info") }
-                        item {
-                            SegmentedNavigateRow(
-                                index = 0,
-                                count = 4,
-                                icon = Icons.Rounded.Shield,
-                                title = "Permissions",
-                                subtitle = "Notifications, exact alarms and alerts",
-                                onClick = { currentPage = MasterSettingsPage.PERMISSIONS },
-                            )
-                        }
-                        item {
-                            SegmentedNavigateRow(
-                                index = 1,
-                                count = 4,
-                                icon = Icons.Rounded.PrivacyTip,
-                                title = "Privacy Policy",
-                                subtitle = "Offline and private on your device",
-                                onClick = { currentPage = MasterSettingsPage.PRIVACY },
-                            )
-                        }
-                        item {
-                            SegmentedNavigateRow(
-                                index = 2,
-                                count = 4,
-                                icon = Icons.Rounded.Description,
-                                title = "Licences",
-                                subtitle = "Open-source software and fonts",
-                                onClick = { currentPage = MasterSettingsPage.LICENCES },
-                            )
-                        }
-                        item {
-                            SegmentedNavigateRow(
-                                index = 3,
-                                count = 4,
-                                icon = Icons.Rounded.Info,
-                                title = "About",
-                                subtitle = "Material Clock - Version $appVersion",
-                                onClick = { currentPage = MasterSettingsPage.ABOUT },
-                            )
-                        }
-                        item {
-                            Text(
-                                text = "Version $appVersion",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 18.dp, bottom = 6.dp)
-                            )
-                        }
-                    }
-
-                    MasterSettingsPage.PERMISSIONS -> {
-                        permissionsSettingsItems()
-                    }
-
-                    MasterSettingsPage.PRIVACY -> {
-                        item { ExpressiveSectionHeader("Privacy Policy") }
-                        item {
-                            SegmentedSurface(index = 0, count = 1) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    PRIVACY_POLICY_PARAGRAPHS.forEach { paragraph ->
-                                        Text(
-                                            text = paragraph,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    MasterSettingsPage.LICENCES -> {
-                        item { ExpressiveSectionHeader("Licences") }
-                        item {
-                            SegmentedSurface(index = 0, count = 1) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "Open-source licences",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = "Material Clock is distributed under the MIT License. Bundled fonts (Google Sans Flex and Noto Sans Arabic) are licensed under the SIL Open Font License 1.1. AndroidX, Jetpack Compose, Material Symbols and androidx.graphics.shapes are distributed under the Apache License 2.0.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    MasterSettingsPage.ABOUT -> {
-                        item { ExpressiveSectionHeader("Application") }
-                        item {
-                            SegmentedSurface(index = 0, count = 1) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Info,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Material Clock",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = "Version $appVersion",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -920,79 +826,181 @@ fun MasterSettingsSheet(
             onDismiss = { pickingHome = false }
         )
     }
+
+    infoSheetInitialTab?.let { startIndex ->
+        AppInfoPagerSheet(
+            initialTabIndex = startIndex,
+            onDismiss = { infoSheetInitialTab = null }
+        )
+    }
 }
 
-/* Shared Section Builders */
+/* ── Swipeable App Info Modal Bottom Sheet (Privacy Policy / Licences / About) ─────── */
 
-private fun LazyListScope.displaySettingsItems(
-    settings: ClockSettings,
-    onChange: ((ClockSettings) -> ClockSettings) -> Unit,
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppInfoPagerSheet(
+    initialTabIndex: Int,
+    onDismiss: () -> Unit,
 ) {
-    item { ExpressiveSectionHeader("Display Mode") }
-    item {
-        SegmentedChoiceRow(
-            index = 0,
-            count = 2,
-            icon = Icons.Rounded.DarkMode,
-            title = "Theme",
-            value = settings.theme.darkMode,
-            options = DarkMode.entries,
-            label = { it.label },
-            onSelect = { v: DarkMode ->
-                onChange { it.copy(theme = it.theme.copy(darkMode = v)) }
-            },
-        )
-    }
-    item {
-        SegmentedSwitchRow(
-            index = 1,
-            count = 2,
-            icon = Icons.Rounded.Contrast,
-            title = "Pure black",
-            subtitle = "True black surfaces in dark mode for OLED",
-            checked = settings.theme.amoledBlack,
-            onChange = { v: Boolean ->
-                onChange { it.copy(theme = it.theme.copy(amoledBlack = v)) }
-            },
-        )
-    }
+    val tabs = AppInfoTab.entries
+    val pagerState = rememberPagerState(
+        initialPage = initialTabIndex.coerceIn(0, tabs.lastIndex),
+        pageCount = { tabs.size }
+    )
+    val scope = rememberCoroutineScope()
 
-    item { ExpressiveSectionHeader("Theme Colors") }
-    item {
-        SegmentedSurface(index = 0, count = 1) {
-            Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Palette,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = "Color scheme",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 28.dp)
+        ) {
+            TabRow(
+                selectedTabIndex = pagerState.currentPage,
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    Tab(
+                        selected = pagerState.currentPage == index,
+                        onClick = {
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        },
+                        text = {
+                            Text(
+                                text = tab.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (pagerState.currentPage == index) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                }
+                            )
+                        }
                     )
                 }
-                PaletteRow(
-                    dynamic = settings.theme.dynamicColor,
-                    selected = settings.theme.palette,
-                    onDynamic = {
-                        onChange { it.copy(theme = it.theme.copy(dynamicColor = true)) }
-                    },
-                    onSelect = { v: Palette ->
-                        onChange { it.copy(theme = it.theme.copy(palette = v, dynamicColor = false)) }
-                    },
-                )
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 240.dp, max = 420.dp),
+            ) { page ->
+                when (tabs[page]) {
+                    AppInfoTab.PRIVACY -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 24.dp, vertical = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "Material Clock works completely on your device. It does not need an account, collect personal info, or track what you do.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "The app has no analytics, ad IDs, crash reporters, or other third-party trackers.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Material Clock does not ask for the Android INTERNET permission, so it cannot connect to the internet or send data to outside servers.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Your alarms, timers, world clocks, and settings stay inside the app's private storage on your phone. Other normal apps cannot read them.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "If you turn on Android backup, your system may back up eligible app data. How that works depends on your phone settings and Android version.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Uninstalling the app deletes its local data from your phone. Older system backups stay until your device's backup settings remove them.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "When you pick an alarm or timer sound from your device, the app only saves a link to that sound instead of copying the audio file.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    AppInfoTab.LICENCES -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 24.dp, vertical = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "Open-Source Licences",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Material Clock is distributed under the MIT License.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Third-party components and bundled assets are used in accordance with the following licences:",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "- Bundled Fonts: Google Sans Flex and Noto Sans Arabic are licensed under the SIL Open Font License 1.1.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "- Libraries and Icons: AndroidX, Jetpack Compose, Material Symbols, and androidx.graphics.shapes are distributed under the Apache License 2.0.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    AppInfoTab.ABOUT -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Material Clock - Version 0.1.0",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
+
+/* ── 1. Alarm Settings Sheet (No Permissions section; moved to Master Settings) ────── */
 
 private fun LazyListScope.alarmSettingsItems(
     settings: ClockSettings,
@@ -1117,177 +1125,6 @@ private fun LazyListScope.alarmSettingsItems(
     }
 }
 
-private fun LazyListScope.worldSettingsItems(
-    settings: ClockSettings,
-    onChange: ((ClockSettings) -> ClockSettings) -> Unit,
-    onPickHomeZone: () -> Unit,
-) {
-    val hasCustomHome = settings.world.homeZoneOverride != null
-    val homeGroupCount = if (hasCustomHome) 2 else 1
-
-    item { ExpressiveSectionHeader("Display") }
-    item {
-        SegmentedChoiceRow(
-            index = 0,
-            count = 3,
-            icon = Icons.Rounded.Schedule,
-            title = "Style",
-            value = settings.world.style,
-            options = WorldClockStyle.entries,
-            label = { it.label },
-            onSelect = { v: WorldClockStyle ->
-                onChange { it.copy(world = it.world.copy(style = v)) }
-            },
-        )
-    }
-    item {
-        SegmentedSwitchRow(
-            index = 1,
-            count = 3,
-            icon = Icons.Rounded.Timer,
-            title = "Display time with seconds",
-            checked = settings.world.showSeconds,
-            onChange = { v: Boolean ->
-                onChange { it.copy(world = it.world.copy(showSeconds = v)) }
-            },
-        )
-    }
-    item {
-        SegmentedChoiceRow(
-            index = 2,
-            count = 3,
-            icon = Icons.Rounded.AccessTime,
-            title = "Time format",
-            value = settings.world.hourFormat,
-            options = HourFormat.entries,
-            label = { it.label },
-            onSelect = { v: HourFormat ->
-                onChange { it.copy(world = it.world.copy(hourFormat = v)) }
-            },
-        )
-    }
-
-    item { ExpressiveSectionHeader("Home clock") }
-    item {
-        SegmentedSwitchRow(
-            index = 0,
-            count = homeGroupCount,
-            icon = Icons.Rounded.Public,
-            title = "Automatic home clock",
-            subtitle = "Add a clock for home while travelling",
-            checked = !hasCustomHome,
-            onChange = { v: Boolean ->
-                if (v) {
-                    onChange { it.copy(world = it.world.copy(homeZoneOverride = null)) }
-                } else {
-                    onPickHomeZone()
-                }
-            },
-        )
-    }
-    if (hasCustomHome) {
-        item {
-            val homeCityName = remember(settings.world.homeZoneOverride) {
-                settings.world.homeZoneOverride?.let { id ->
-                    runCatching { ZoneId.of(id) }.getOrNull()?.let { zone ->
-                        zone.id.substringAfterLast('/').replace('_', ' ')
-                    }
-                }
-            }
-            SegmentedNavigateRow(
-                index = 1,
-                count = homeGroupCount,
-                icon = Icons.Rounded.Language,
-                title = "Home time zone",
-                subtitle = homeCityName ?: "Not set",
-                onClick = onPickHomeZone,
-            )
-        }
-    }
-
-    item { ExpressiveSectionHeader("Date & time") }
-    item {
-        val context = LocalContext.current
-        SegmentedNavigateRow(
-            index = 0,
-            count = 1,
-            icon = Icons.Rounded.EditCalendar,
-            title = "Change date & time",
-            subtitle = "Opens system date & time settings",
-            trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
-            onClick = {
-                runCatching {
-                    context.startActivity(Intent(Settings.ACTION_DATE_SETTINGS))
-                }
-            },
-        )
-    }
-}
-
-private fun LazyListScope.timerSettingsItems(
-    settings: ClockSettings,
-    soundLabel: String,
-    onPickSound: () -> Unit,
-    onChange: ((ClockSettings) -> ClockSettings) -> Unit,
-) {
-    item { ExpressiveSectionHeader("Sound & Alerts") }
-    item {
-        SegmentedNavigateRow(
-            index = 0,
-            count = 3,
-            icon = Icons.Rounded.MusicNote,
-            title = "Timer sound",
-            subtitle = soundLabel,
-            onClick = onPickSound,
-        )
-    }
-    item {
-        SegmentedSwitchRow(
-            index = 1,
-            count = 3,
-            icon = Icons.Rounded.Vibration,
-            title = "Timer vibrate",
-            checked = settings.timers.vibrate,
-            onChange = { v: Boolean ->
-                onChange { it.copy(timers = it.timers.copy(vibrate = v)) }
-            },
-        )
-    }
-    item {
-        SegmentedSwitchRow(
-            index = 2,
-            count = 3,
-            icon = Icons.AutoMirrored.Rounded.TrendingUp,
-            title = "Gradually increase volume",
-            subtitle = "Starts quiet and builds up over first 20s",
-            checked = settings.timers.gradualVolume,
-            onChange = { v: Boolean ->
-                onChange { it.copy(timers = it.timers.copy(gradualVolume = v)) }
-            },
-        )
-    }
-}
-
-private fun LazyListScope.permissionsSettingsItems() {
-    val hasFullScreenSetting = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-    val permissionsCount = if (hasFullScreenSetting) 3 else 2
-
-    item { ExpressiveSectionHeader("Permissions & Alerts") }
-    item {
-        NotificationPermissionRow(index = 0, count = permissionsCount)
-    }
-    item {
-        ExactAlarmPermissionRow(index = 1, count = permissionsCount)
-    }
-    if (hasFullScreenSetting) {
-        item {
-            FullScreenIntentRow(index = 2, count = permissionsCount)
-        }
-    }
-}
-
-/* 1. Alarm Settings Sheet (Permissions moved to Master Settings) */
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlarmSettingsSheet(
@@ -1308,7 +1145,7 @@ fun AlarmSettingsSheet(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item {
-                ExpressiveSheetHeader("Alarm settings")
+                ExpressiveSheetHeader("Alarm setting")
             }
             alarmSettingsItems(
                 settings = settings,
@@ -1460,13 +1297,13 @@ private fun VolumeRow(
 @Composable
 private fun NotificationPermissionRow(index: Int, count: Int) {
     val context = LocalContext.current
-    val granted = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val granted = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
     SegmentedNavigateRow(
         index = index,
         count = count,
         icon = Icons.Rounded.Notifications,
         title = "Notifications",
-        subtitle = if (granted) "Allowed" else "Off - controls will not show on lockscreen",
+        subtitle = if (granted) "Allowed" else "Off - controls won't show on lockscreen",
         onClick = {
             runCatching {
                 context.startActivity(
@@ -1481,11 +1318,11 @@ private fun NotificationPermissionRow(index: Int, count: Int) {
 @Composable
 private fun ExactAlarmPermissionRow(index: Int, count: Int) {
     val context = LocalContext.current
-    val granted = AlarmScheduler.canScheduleExact(context)
+    val granted = app.materialclock.alarm.AlarmScheduler.canScheduleExact(context)
     SegmentedNavigateRow(
         index = index,
         count = count,
-        icon = Icons.Rounded.Alarm,
+        icon = AlarmFilledCustom,
         title = "Alarms and reminders",
         subtitle = if (granted) "Allowed" else "Not allowed - alarms may fire late",
         onClick = {
@@ -1503,7 +1340,7 @@ private fun ExactAlarmPermissionRow(index: Int, count: Int) {
 private fun FullScreenIntentRow(index: Int, count: Int) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
     val context = LocalContext.current
-    val nm = context.getSystemService(NotificationManager::class.java)
+    val nm = context.getSystemService(android.app.NotificationManager::class.java)
     val granted = nm?.canUseFullScreenIntent() != false
     SegmentedNavigateRow(
         index = index,
@@ -1522,98 +1359,7 @@ private fun FullScreenIntentRow(index: Int, count: Int) {
     )
 }
 
-/* 2. Appearance / Stopwatch Settings Sheet */
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun StopwatchSettingsSheet(
-    settings: ClockSettings,
-    onChange: ((ClockSettings) -> ClockSettings) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val appVersion = remember {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "1.0"
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.statusBarsPadding()
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            item {
-                ExpressiveSheetHeader("Display")
-            }
-            displaySettingsItems(settings = settings, onChange = onChange)
-
-            item { ExpressiveSectionHeader("Widgets") }
-            item {
-                if (WidgetEntryPoints.canPin(context)) {
-                    SegmentedNavigateRow(
-                        index = 0,
-                        count = 1,
-                        icon = Icons.Rounded.Widgets,
-                        title = "Add a clock widget",
-                        subtitle = "Long-press on home screen to customize",
-                        onClick = { WidgetEntryPoints.requestPin(context) },
-                    )
-                } else {
-                    SegmentedNavigateRow(
-                        index = 0,
-                        count = 1,
-                        icon = Icons.Rounded.Widgets,
-                        title = "Clock widget",
-                        subtitle = "Add from your launcher's widget picker",
-                        onClick = {},
-                    )
-                }
-            }
-
-            item { ExpressiveSectionHeader("About") }
-            item {
-                SegmentedSurface(index = 0, count = 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "About",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Material Clock $appVersion",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+/* ── 2. Palette Row & Swatch ──────────────────────────────────────────────────────── */
 
 @Composable
 private fun PaletteRow(
@@ -1626,9 +1372,9 @@ private fun PaletteRow(
     val context = LocalContext.current
     val wallpaper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) {
-            dynamicDarkColorScheme(context)
+            androidx.compose.material3.dynamicDarkColorScheme(context)
         } else {
-            dynamicLightColorScheme(context)
+            androidx.compose.material3.dynamicLightColorScheme(context)
         }
     } else {
         null
@@ -1657,7 +1403,7 @@ private fun PaletteRow(
 @Composable
 private fun Swatch(
     name: String,
-    scheme: ColorScheme,
+    scheme: androidx.compose.material3.ColorScheme,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -1725,7 +1471,112 @@ private fun Swatch(
     }
 }
 
-/* 3. World Clock Settings Sheet (Screensaver moved to World Clock popup menu) */
+/* ── 3. World Clock Settings Sheet (Screensaver removed; opened from popup menu) ──── */
+
+private fun LazyListScope.worldSettingsItems(
+    settings: ClockSettings,
+    onChange: ((ClockSettings) -> ClockSettings) -> Unit,
+    onPickHome: () -> Unit,
+) {
+    val hasCustomHome = settings.world.homeZoneOverride != null
+    val homeGroupCount = if (hasCustomHome) 2 else 1
+
+    item { ExpressiveSectionHeader("Display") }
+    item {
+        SegmentedChoiceRow(
+            index = 0,
+            count = 3,
+            icon = Icons.Rounded.Schedule,
+            title = "Style",
+            value = settings.world.style,
+            options = WorldClockStyle.entries,
+            label = { it.label },
+            onSelect = { v: WorldClockStyle ->
+                onChange { it.copy(world = it.world.copy(style = v)) }
+            },
+        )
+    }
+    item {
+        SegmentedSwitchRow(
+            index = 1,
+            count = 3,
+            icon = Icons.Rounded.Timer,
+            title = "Display time with seconds",
+            checked = settings.world.showSeconds,
+            onChange = { v: Boolean ->
+                onChange { it.copy(world = it.world.copy(showSeconds = v)) }
+            },
+        )
+    }
+    item {
+        SegmentedChoiceRow(
+            index = 2,
+            count = 3,
+            icon = Icons.Rounded.AccessTime,
+            title = "Time format",
+            value = settings.world.hourFormat,
+            options = HourFormat.entries,
+            label = { it.label },
+            onSelect = { v: HourFormat ->
+                onChange { it.copy(world = it.world.copy(hourFormat = v)) }
+            },
+        )
+    }
+
+    item { ExpressiveSectionHeader("Home clock") }
+    item {
+        SegmentedSwitchRow(
+            index = 0,
+            count = homeGroupCount,
+            icon = Icons.Rounded.Public,
+            title = "Automatic home clock",
+            subtitle = "Add a clock for home while travelling",
+            checked = !hasCustomHome,
+            onChange = { v: Boolean ->
+                if (v) {
+                    onChange { it.copy(world = it.world.copy(homeZoneOverride = null)) }
+                } else {
+                    onPickHome()
+                }
+            },
+        )
+    }
+    if (hasCustomHome) {
+        item {
+            val homeCityName = settings.world.homeZoneOverride?.let { id ->
+                runCatching { ZoneId.of(id) }.getOrNull()?.let { zone ->
+                    zone.id.substringAfterLast('/').replace('_', ' ')
+                }
+            }
+            SegmentedNavigateRow(
+                index = 1,
+                count = homeGroupCount,
+                icon = Icons.Rounded.Language,
+                title = "Home time zone",
+                subtitle = homeCityName ?: "Not set",
+                onClick = onPickHome,
+            )
+        }
+    }
+
+    item { ExpressiveSectionHeader("Date & time") }
+    item {
+        val context = LocalContext.current
+        SegmentedNavigateRow(
+            index = 0,
+            count = 1,
+            icon = Icons.Rounded.EditCalendar,
+            title = "Change date & time",
+            subtitle = "Opens system date & time settings",
+            trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+            onClick = {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_DATE_SETTINGS))
+                }
+            },
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1748,12 +1599,12 @@ fun WorldSettingsSheet(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item {
-                ExpressiveSheetHeader("World clock settings")
+                ExpressiveSheetHeader("World clock setting")
             }
             worldSettingsItems(
                 settings = settings,
                 onChange = onChange,
-                onPickHomeZone = { pickingHome = true },
+                onPickHome = { pickingHome = true },
             )
         }
     }
@@ -1870,7 +1721,60 @@ private fun HomeTimeZonePickerDialog(
     )
 }
 
-/* 4. Timer Settings Sheet */
+/* ── 4. Timer Settings Sheet ──────────────────────────────────────────────────────── */
+
+private fun LazyListScope.timerSettingsItems(
+    settings: ClockSettings,
+    onChange: ((ClockSettings) -> ClockSettings) -> Unit,
+    onPickSound: () -> Unit,
+) {
+    item { ExpressiveSectionHeader("Sound & Alerts") }
+    item {
+        val context = LocalContext.current
+        val soundLabel = remember(settings.timers.soundUri) {
+            when (val u = settings.timers.soundUri) {
+                null -> "Default alarm sound"
+                SILENT -> "Silent"
+                else -> runCatching {
+                    RingtoneManager.getRingtone(context, Uri.parse(u))?.getTitle(context)
+                }.getOrNull() ?: "Default alarm sound"
+            }
+        }
+        SegmentedNavigateRow(
+            index = 0,
+            count = 3,
+            icon = Icons.Rounded.MusicNote,
+            title = "Timer sound",
+            subtitle = soundLabel,
+            onClick = onPickSound,
+        )
+    }
+    item {
+        SegmentedSwitchRow(
+            index = 1,
+            count = 3,
+            icon = Icons.Rounded.Vibration,
+            title = "Timer vibrate",
+            checked = settings.timers.vibrate,
+            onChange = { v: Boolean ->
+                onChange { it.copy(timers = it.timers.copy(vibrate = v)) }
+            },
+        )
+    }
+    item {
+        SegmentedSwitchRow(
+            index = 2,
+            count = 3,
+            icon = Icons.AutoMirrored.Rounded.TrendingUp,
+            title = "Gradually increase volume",
+            subtitle = "Starts quiet and builds up over first 20s",
+            checked = settings.timers.gradualVolume,
+            onChange = { v: Boolean ->
+                onChange { it.copy(timers = it.timers.copy(gradualVolume = v)) }
+            },
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1879,7 +1783,6 @@ fun TimerSettingsSheet(
     onChange: ((ClockSettings) -> ClockSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -1894,16 +1797,6 @@ fun TimerSettingsSheet(
         }
     }
 
-    val soundLabel = remember(settings.timers.soundUri) {
-        when (val u = settings.timers.soundUri) {
-            null -> "Default alarm sound"
-            SILENT -> "Silent"
-            else -> runCatching {
-                RingtoneManager.getRingtone(context, Uri.parse(u))?.getTitle(context)
-            }.getOrNull() ?: "Default alarm sound"
-        }
-    }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1916,11 +1809,11 @@ fun TimerSettingsSheet(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item {
-                ExpressiveSheetHeader("Timer settings")
+                ExpressiveSheetHeader("Timer setting")
             }
             timerSettingsItems(
                 settings = settings,
-                soundLabel = soundLabel,
+                onChange = onChange,
                 onPickSound = {
                     picker.launch(
                         Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
@@ -1929,435 +1822,7 @@ fun TimerSettingsSheet(
                             .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                             .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
                     )
-                },
-                onChange = onChange,
-            )
-        }
-    }
-}
-
-/* 5. Manage Timer Presets Sheet */
-
-private const val MAX_TIMER_PRESETS = 9
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ManagePresetsSheet(
-    presets: List<TimerPreset>,
-    onAddPreset: () -> Unit,
-    onEditPreset: (TimerPreset) -> Unit,
-    onDeletePreset: (Long) -> Unit = {},
-    onDismiss: () -> Unit,
-) {
-    var presetToDelete by remember { mutableStateOf<TimerPreset?>(null) }
-    val atMaxLimit = presets.size >= MAX_TIMER_PRESETS
-
-    presetToDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { presetToDelete = null },
-            title = {
-                Text(
-                    text = "Delete Preset?",
-                    style = MaterialTheme.typography.headlineSmall
-                )
-            },
-            text = {
-                val label = target.name.ifBlank { formatPresetDuration(target.totalSeconds) }
-                Text(
-                    text = "Are you sure you want to delete \"$label\"?",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeletePreset(target.id)
-                        presetToDelete = null
-                    }
-                ) {
-                    Text(
-                        text = "Delete",
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { presetToDelete = null }) {
-                    Text("Cancel", fontWeight = FontWeight.Medium)
-                }
-            }
-        )
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.statusBarsPadding()
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            item {
-                ExpressiveSheetHeader("Manage presets")
-            }
-            item {
-                ExpressiveSectionHeader("Presets (${presets.size}/$MAX_TIMER_PRESETS)")
-            }
-            if (presets.isEmpty()) {
-                item {
-                    SegmentedSurface(index = 0, count = 1) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "No presets yet",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Create quick timer presets for one-tap start",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-            } else {
-                itemsIndexed(presets, key = { _, p -> p.id }) { index, preset ->
-                    SegmentedSurface(
-                        index = index,
-                        count = presets.size,
-                        onClick = { onEditPreset(preset) }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.HourglassFull,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = preset.name.ifBlank { formatPresetDuration(preset.totalSeconds) },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = formatPresetDuration(preset.totalSeconds),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { presetToDelete = preset }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = "Delete preset",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = onAddPreset,
-                    enabled = !atMaxLimit,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (atMaxLimit) "Maximum $MAX_TIMER_PRESETS presets reached" else "Add preset",
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun formatPresetDuration(totalSeconds: Int): String {
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return buildList {
-        if (hours > 0) add("${hours}h")
-        if (minutes > 0) add("${minutes}m")
-        if (seconds > 0 || isEmpty()) add("${seconds}s")
-    }.joinToString(" ")
-}
-
-/* 6. Screensaver Settings Sheet (Standalone Entry from World Clock Menu and System Dreams) */
-
-private fun LazyListScope.screensaverSettingsItems(
-    settings: ScreensaverSettings,
-    onChange: ((ScreensaverSettings) -> ScreensaverSettings) -> Unit,
-) {
-    item {
-        val context = LocalContext.current
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primaryContainer
-        ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bedtime,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = "System Screensaver Setup",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "To use bedside clock while charging, select Material Clock in Android System Screensaver settings.",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
-                        }
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Open System Screensaver Settings",
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    }
-
-    item { ExpressiveSectionHeader("Display Elements") }
-    item {
-        SegmentedSwitchRow(
-            index = 0,
-            count = 3,
-            icon = Icons.Rounded.CalendarToday,
-            title = "Show Date",
-            subtitle = "Display current date below clock",
-            checked = settings.showDate,
-            onChange = { v -> onChange { it.copy(showDate = v) } }
-        )
-    }
-    item {
-        SegmentedSwitchRow(
-            index = 1,
-            count = 3,
-            icon = Icons.Rounded.Timer,
-            title = "Show Seconds",
-            subtitle = "Update time every second",
-            checked = settings.showSeconds,
-            onChange = { v -> onChange { it.copy(showSeconds = v) } }
-        )
-    }
-    item {
-        SegmentedSwitchRow(
-            index = 2,
-            count = 3,
-            icon = Icons.Rounded.BatteryChargingFull,
-            title = "Show Battery",
-            subtitle = "Display battery percentage while charging",
-            checked = settings.showBattery,
-            onChange = { v -> onChange { it.copy(showBattery = v) } }
-        )
-    }
-
-    item { ExpressiveSectionHeader("Appearance & Night Mode") }
-    item {
-        SegmentedSwitchRow(
-            index = 0,
-            count = 2,
-            icon = Icons.Rounded.Contrast,
-            title = "OLED Pure Black Background",
-            subtitle = "True black (#000000) surfaces for OLED screen protection",
-            checked = settings.backgroundType == ScreensaverBackgroundType.OLED_BLACK,
-            onChange = { isOled ->
-                val type = if (isOled) {
-                    ScreensaverBackgroundType.OLED_BLACK
-                } else {
-                    ScreensaverBackgroundType.LCD_DARK_GRAY
-                }
-                onChange { it.copy(backgroundType = type) }
-            }
-        )
-    }
-    item {
-        SegmentedSurface(
-            index = 1,
-            count = 2,
-            onClick = { onChange { it.copy(nightModeEnabled = !settings.nightModeEnabled) } }
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.BrightnessLow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Night Mode (Dim Clock)",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Reduce clock brightness for bedside use",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.nightModeEnabled,
-                        onCheckedChange = { v -> onChange { it.copy(nightModeEnabled = v) } }
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = settings.nightModeEnabled,
-                    enter = expandVertically(animationSpec = fluidSpring()) + fadeIn(tween(250)),
-                    exit = shrinkVertically(animationSpec = fluidSpring()) + fadeOut(tween(200))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Clock Dimming Level",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${(settings.clockDimmingFactor * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Slider(
-                            value = settings.clockDimmingFactor,
-                            onValueChange = { v -> onChange { it.copy(clockDimmingFactor = v) } },
-                            valueRange = 0.1f..0.8f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    item { ExpressiveSectionHeader("Protection") }
-    item {
-        SegmentedSwitchRow(
-            index = 0,
-            count = 1,
-            icon = Icons.Rounded.Shield,
-            title = "Smart Adaptive Pixel Shift",
-            subtitle = "Shift clock position every few minutes to reduce burn-in risk",
-            checked = settings.pixelShiftEnabled,
-            onChange = { v -> onChange { it.copy(pixelShiftEnabled = v) } }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ScreensaverSettingsSheet(
-    settings: ScreensaverSettings,
-    onChange: ((ScreensaverSettings) -> ScreensaverSettings) -> Unit,
-    onDismiss: () -> Unit
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.statusBarsPadding()
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            item {
-                ExpressiveSheetHeader("Screensaver settings")
-            }
-            screensaverSettingsItems(
-                settings = settings,
-                onChange = onChange
             )
         }
     }
