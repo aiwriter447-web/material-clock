@@ -155,15 +155,6 @@ fun WorldClockScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-
-        // The map sits behind everything, centred on the user's home time zone.
-        val homeCentre = remember(home) { homeMapCentre(home) }
-        WorldMapBackground(
-            homeLongitude = homeCentre.first,
-            homeLatitude = homeCentre.second,
-            modifier = Modifier.fillMaxSize()
-        )
-
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
