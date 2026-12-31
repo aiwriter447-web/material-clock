@@ -4,19 +4,19 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +46,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AlarmOff
 import androidx.compose.material.icons.rounded.AlarmOn
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.GroupRemove
@@ -89,10 +89,10 @@ import app.materialclock.core.Alarm
 import app.materialclock.core.AlarmGroup
 import app.materialclock.data.WeekStart
 import app.materialclock.data.order
+import app.materialclock.ui.BottomSelectionBar
+import app.materialclock.ui.ToolbarAction
 import app.materialclock.ui.sheets.systemFirstDay
 import java.time.DayOfWeek
-
-private val AlarmDeleteColor = Color(0xFFB3261E)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -110,7 +110,6 @@ fun AlarmsScreen(
     onSetEnabledSelected: (Set<Long>, Set<Long>, Boolean) -> Unit,
     onUngroupSelected: (Set<Long>, Set<Long>) -> Unit,
     contentPadding: PaddingValues,
-    selectionRequestToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val order = remember(weekStart) { weekStart.order(systemFirstDay()) }
@@ -148,19 +147,8 @@ fun AlarmsScreen(
     }
 
     var selectedAlarms by remember { mutableStateOf(emptySet<Long>()) }
-    var selectedGroups by remember { mutableStateOf(emptySet<Long>()) }
-    var manualSelectionMode by remember { mutableStateOf(false) }
-
-    val inSelectionMode =
-        manualSelectionMode || selectedAlarms.isNotEmpty() || selectedGroups.isNotEmpty()
-
+    val inSelectionMode = selectedAlarms.isNotEmpty()
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
-
-    LaunchedEffect(selectionRequestToken) {
-        if (selectionRequestToken > 0 && (alarms.isNotEmpty() || groups.isNotEmpty())) {
-            manualSelectionMode = true
-        }
-    }
 
     LaunchedEffect(inSelectionMode) {
         onSelectionChange(inSelectionMode)
@@ -168,8 +156,6 @@ fun AlarmsScreen(
 
     BackHandler(enabled = inSelectionMode) {
         selectedAlarms = emptySet()
-        selectedGroups = emptySet()
-        manualSelectionMode = false
     }
 
     if (showBatchDeleteConfirm) {
@@ -179,28 +165,30 @@ fun AlarmsScreen(
             },
             title = {
                 Text(
-                    text = "Delete Items?",
+                    text = "Delete Alarms?",
                     style = MaterialTheme.typography.headlineSmall
                 )
             },
             text = {
                 Text(
-                    text = "Are you sure you want to delete the selected ${selectedAlarms.size} alarms and ${selectedGroups.size} groups?",
+                    text = if (selectedAlarms.size == 1) {
+                        "Are you sure you want to delete the selected alarm?"
+                    } else {
+                        "Are you sure you want to delete the selected ${selectedAlarms.size} alarms?"
+                    },
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
                 Surface(
                     onClick = {
-                        onDeleteSelected(selectedAlarms, selectedGroups)
+                        onDeleteSelected(selectedAlarms, emptySet())
                         selectedAlarms = emptySet()
-                        selectedGroups = emptySet()
-                        manualSelectionMode = false
                         showBatchDeleteConfirm = false
                     },
                     shape = CircleShape,
-                    color = AlarmDeleteColor,
-                    contentColor = Color.White,
+                    color = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                     shadowElevation = 0.dp
                 ) {
                     Text(
@@ -208,7 +196,6 @@ fun AlarmsScreen(
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.Bold
                         ),
-                        color = Color.White,
                         modifier = Modifier.padding(
                             horizontal = 24.dp,
                             vertical = 11.dp
@@ -265,20 +252,11 @@ fun AlarmsScreen(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "groups"
                 ) {
+                    // Groups are not selectable or deletable directly on the Alarm screen.
                     GroupCardsSection(
                         groups = groups,
                         byGroup = byGroup,
-                        selectedGroups = selectedGroups,
-                        inSelectionMode = inSelectionMode,
                         onToggleGroup = onToggleGroup,
-                        onToggleGroupSelect = { groupId ->
-                            selectedGroups =
-                                if (groupId in selectedGroups) {
-                                    selectedGroups - groupId
-                                } else {
-                                    selectedGroups + groupId
-                                }
-                        }
                     )
                 }
             }
@@ -319,100 +297,57 @@ fun AlarmsScreen(
             }
         }
 
-        AnimatedVisibility(
+        val allSelected = alarms.isNotEmpty() && selectedAlarms.size == alarms.size
+        BottomSelectionBar(
             visible = inSelectionMode,
-            enter =
-                fadeIn(
-                    spring(dampingRatio = 0.82f, stiffness = 360f)
-                ) +
-                slideInVertically(
-                    spring(dampingRatio = 0.78f, stiffness = 340f)
-                ) { it } +
-                scaleIn(
-                    spring(dampingRatio = 0.78f, stiffness = 340f),
-                    initialScale = 0.88f
+            actions = listOf(
+                ToolbarAction(
+                    icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
+                    label = if (allSelected) "Deselect" else "Select all",
+                    onClick = {
+                        selectedAlarms = if (allSelected) {
+                            emptySet()
+                        } else {
+                            alarms.map { it.id }.toSet()
+                        }
+                    },
                 ),
-            exit =
-                fadeOut(spring(dampingRatio = 0.86f, stiffness = 380f)) +
-                slideOutVertically(
-                    spring(dampingRatio = 0.86f, stiffness = 380f)
-                ) { it } +
-                scaleOut(
-                    spring(dampingRatio = 0.86f, stiffness = 380f),
-                    targetScale = 0.88f
+                ToolbarAction(
+                    icon = Icons.Rounded.AlarmOn,
+                    label = "Turn on",
+                    onClick = {
+                        onSetEnabledSelected(selectedAlarms, emptySet(), true)
+                        selectedAlarms = emptySet()
+                    },
                 ),
+                ToolbarAction(
+                    icon = Icons.Rounded.AlarmOff,
+                    label = "Turn off",
+                    onClick = {
+                        onSetEnabledSelected(selectedAlarms, emptySet(), false)
+                        selectedAlarms = emptySet()
+                    },
+                ),
+                ToolbarAction(
+                    icon = Icons.Rounded.GroupRemove,
+                    label = "Ungroup",
+                    onClick = {
+                        onUngroupSelected(selectedAlarms, emptySet())
+                        selectedAlarms = emptySet()
+                    },
+                ),
+                ToolbarAction(
+                    icon = Icons.Rounded.Delete,
+                    label = "Delete",
+                    onClick = { showBatchDeleteConfirm = true },
+                    tint = MaterialTheme.colorScheme.error,
+                ),
+            ),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 20.dp)
-        ) {
-            val allSelected =
-                selectedAlarms.size == alarms.size &&
-                    selectedGroups.size == groups.size
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                SelectionToolbar(
-                    actions = listOf(
-                        ToolbarAction(
-                            icon = if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
-                            label = if (allSelected) "Deselect" else "Select all",
-                            onClick = {
-                                if (allSelected) {
-                                    selectedAlarms = emptySet()
-                                    selectedGroups = emptySet()
-                                    manualSelectionMode = false
-                                } else {
-                                    selectedAlarms = alarms.map { it.id }.toSet()
-                                    selectedGroups = groups.map { it.id }.toSet()
-                                }
-                            },
-                        ),
-                        ToolbarAction(
-                            icon = Icons.Rounded.AlarmOn,
-                            label = "Turn on",
-                            onClick = {
-                                onSetEnabledSelected(selectedAlarms, selectedGroups, true)
-                                selectedAlarms = emptySet()
-                                selectedGroups = emptySet()
-                                manualSelectionMode = false
-                            },
-                        ),
-                        ToolbarAction(
-                            icon = Icons.Rounded.AlarmOff,
-                            label = "Turn off",
-                            onClick = {
-                                onSetEnabledSelected(selectedAlarms, selectedGroups, false)
-                                selectedAlarms = emptySet()
-                                selectedGroups = emptySet()
-                                manualSelectionMode = false
-                            },
-                        ),
-                        ToolbarAction(
-                            icon = Icons.Rounded.GroupRemove,
-                            label = "Ungroup",
-                            onClick = {
-                                onUngroupSelected(selectedAlarms, selectedGroups)
-                                selectedAlarms = emptySet()
-                                selectedGroups = emptySet()
-                                manualSelectionMode = false
-                            },
-                        ),
-                        ToolbarAction(
-                            icon = Icons.Rounded.Delete,
-                            label = "Delete",
-                            onClick = { showBatchDeleteConfirm = true },
-                            tint = AlarmDeleteColor,
-                        ),
-                    )
-                )
-            }
-        }
+                .padding(bottom = 6.dp)
+        )
     }
 }
 
@@ -422,21 +357,15 @@ private val GROUP_CARD_PADDING_H = 14.dp
 private val GROUP_CARD_PADDING_V = 10.dp
 private val GROUP_ICON_SIZE = 38.dp
 
-// The springy press every card has: it dips and bounces back (like the stopwatch buttons).
 private val PressJellySpring = spring<Float>(dampingRatio = 0.5f, stiffness = 480f)
 private const val PRESSED_SCALE = 0.92f
-
-// Group cards are full pills: the corner is bigger than half the height, so it rounds completely.
 private val GROUP_CARD_CORNER = 100.dp
 
 @Composable
 private fun GroupCardsSection(
     groups: List<AlarmGroup>,
     byGroup: Map<Long?, List<Alarm>>,
-    selectedGroups: Set<Long>,
-    inSelectionMode: Boolean,
     onToggleGroup: (Long, Boolean) -> Unit,
-    onToggleGroupSelect: (Long) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -451,7 +380,6 @@ private fun GroupCardsSection(
             ) {
                 pair.forEach { group ->
                     val groupAlarms = byGroup[group.id].orEmpty()
-                    val isSelected = group.id in selectedGroups
                     val armedCount = groupAlarms.count { it.enabled }
                     val unarmedCount = groupAlarms.size - armedCount
 
@@ -460,13 +388,8 @@ private fun GroupCardsSection(
                         armedCount = armedCount,
                         unarmedCount = unarmedCount,
                         checked = groupAlarms.any { it.enabled },
-                        isSelected = isSelected,
-                        inSelectionMode = inSelectionMode,
                         onToggle = {
                             onToggleGroup(group.id, it)
-                        },
-                        onToggleSelect = {
-                            onToggleGroupSelect(group.id)
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -480,17 +403,13 @@ private fun GroupCardsSection(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupCard(
     group: AlarmGroup,
     armedCount: Int,
     unarmedCount: Int,
     checked: Boolean,
-    isSelected: Boolean,
-    inSelectionMode: Boolean,
     onToggle: (Boolean) -> Unit,
-    onToggleSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -502,21 +421,17 @@ private fun GroupCard(
         label = "groupScale"
     )
 
-    // A selected card keeps its own colour: it is marked with a ring and a tick instead.
-    // An empty (off) group uses the same container as the chips.
-    val targetContainer =
-        if (checked) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        }
+    val targetContainer = if (checked) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
 
-    val targetInk =
-        if (checked) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
+    val targetInk = if (checked) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     val container by animateColorAsState(
         targetValue = targetContainer,
@@ -530,23 +445,19 @@ private fun GroupCard(
         label = "groupInk"
     )
 
-    val titleFontWeight =
-        if (checked) FontWeight.SemiBold else FontWeight.Medium
+    val titleFontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium
 
-    // The clock icon of an off group is filled with the colour the empty alarm cards used to have.
-    val targetIconBackground =
-        if (checked) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        }
+    val targetIconBackground = if (checked) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
 
-    val targetIconTint =
-        if (checked) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
+    val targetIconTint = if (checked) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     val iconBackground by animateColorAsState(
         targetValue = targetIconBackground,
@@ -560,35 +471,21 @@ private fun GroupCard(
         label = "iconTint"
     )
 
-    val iconVector =
-        if (checked) Icons.Rounded.Alarm else Icons.Rounded.AlarmOff
+    val iconVector = if (checked) Icons.Rounded.Alarm else Icons.Rounded.AlarmOff
 
-    Box(
+    Surface(
+        color = container,
+        shape = RoundedCornerShape(GROUP_CARD_CORNER),
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .combinedClickable(
+            .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = {
-                    if (inSelectionMode) {
-                        onToggleSelect()
-                    } else {
-                        onToggle(!checked)
-                    }
-                },
-                onLongClick = {
-                    onToggleSelect()
-                }
+                onClick = { onToggle(!checked) }
             ),
-    ) {
-    Surface(
-        color = container,
-        shape = RoundedCornerShape(GROUP_CARD_CORNER),
-        border = selectionRing(isSelected),
-        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(
@@ -609,18 +506,9 @@ private fun GroupCard(
                     AnimatedContent(
                         targetState = iconVector,
                         transitionSpec = {
-                            (
-                                fadeIn(tween(200)) +
-                                scaleIn(
-                                    spring(
-                                        dampingRatio = 0.74f,
-                                        stiffness = 400f
-                                    )
-                                )
-                            ) togetherWith (
-                                fadeOut(tween(140)) +
-                                scaleOut(tween(140))
-                            )
+                            (fadeIn(tween(200)) +
+                                scaleIn(spring(dampingRatio = 0.74f, stiffness = 400f))) togetherWith
+                                (fadeOut(tween(140)) + scaleOut(tween(140)))
                         },
                         label = "groupIconAnim"
                     ) { targetIcon ->
@@ -659,14 +547,6 @@ private fun GroupCard(
                 )
             }
         }
-    }
-
-    SelectionTick(
-        visible = isSelected,
-        modifier = Modifier
-            .align(Alignment.TopStart)
-            .offset(x = (-4).dp, y = (-6).dp)
-    )
     }
 }
 
@@ -713,8 +593,6 @@ private fun GroupCount(
 
 private val ROW_HORIZONTAL_PADDING = 22.dp
 private val ROW_VERTICAL_PADDING = 16.dp
-
-// A soft rounded rectangle, about a quarter of the card's height: not a full pill.
 private val ROW_CORNER_RADIUS = 28.dp
 private val ROW_LABEL_TO_TIME = 6.dp
 
@@ -744,24 +622,23 @@ private fun AlarmRow(
 
     val timeBreathScale by animateFloatAsState(
         targetValue = if (enabled) 1.02f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = 340f
-        ),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 340f),
         label = "timeBreathScale"
     )
 
-    // A selected card keeps its own colour: it is marked with a ring and a tick instead.
-    // An off card uses the same container as the city cards.
     val targetContainer =
-        if (enabled) {
+        if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else if (enabled) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainer
+            MaterialTheme.colorScheme.surfaceContainerHigh
         }
 
     val targetInk =
-        if (enabled) {
+        if (isSelected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else if (enabled) {
             MaterialTheme.colorScheme.onSecondaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
@@ -780,26 +657,17 @@ private fun AlarmRow(
     )
 
     val outlineColor = MaterialTheme.colorScheme.outline
+    val hour12 = (alarm.time.hour % 12).takeIf { it != 0 } ?: 12
+    val meridiem = if (alarm.time.hour < 12) "AM" else "PM"
+    val displayLabel = if (alarm.label.isNotBlank()) alarm.label else " "
+    val labelColor = if (alarm.label.isNotBlank()) ink else Color.Transparent
+    val timeFontWeight = if (enabled) FontWeight.Medium else FontWeight.Normal
+    val titleFontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal
 
-    val hour12 =
-        (alarm.time.hour % 12).takeIf { it != 0 } ?: 12
-
-    val meridiem =
-        if (alarm.time.hour < 12) "AM" else "PM"
-
-    val displayLabel =
-        if (alarm.label.isNotBlank()) alarm.label else " "
-
-    val labelColor =
-        if (alarm.label.isNotBlank()) ink else Color.Transparent
-
-    val timeFontWeight =
-        if (enabled) FontWeight.Medium else FontWeight.Normal
-
-    val titleFontWeight =
-        if (enabled) FontWeight.SemiBold else FontWeight.Normal
-
-    Box(
+    Surface(
+        color = container,
+        shape = RoundedCornerShape(ROW_CORNER_RADIUS),
+        border = null,
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -821,19 +689,15 @@ private fun AlarmRow(
                 }
             ),
     ) {
-    Surface(
-        color = container,
-        shape = RoundedCornerShape(ROW_CORNER_RADIUS),
-        border = selectionRing(isSelected),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
         BoxWithConstraints {
             val fontScale = LocalDensity.current.fontScale
+            val selectionSpace = if (inSelectionMode) 38f else 0f
             val rowInner = maxWidth - ROW_HORIZONTAL_PADDING * 2
             val rowVPad = if (LocalConfiguration.current.screenHeightDp < 480) 10.dp else ROW_VERTICAL_PADDING
             val timeNeed = (if (is24Hour) 95f else 130f) * fontScale
-            val daysAvail = rowInner.value - timeNeed - 16f
+            val daysAvail = rowInner.value - timeNeed - 16f - selectionSpace
             val daysScale = (daysAvail / (152f * fontScale)).coerceIn(0.55f, 1f)
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -843,6 +707,33 @@ private fun AlarmRow(
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                AnimatedVisibility(
+                    visible = inSelectionMode,
+                    enter = expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) + fadeIn(tween(150)),
+                    exit = shrinkHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) + fadeOut(tween(120)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            border = if (isSelected) null else BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.size(24.dp),
+                        ) {
+                            if (isSelected) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                    }
+                }
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -878,23 +769,18 @@ private fun AlarmRow(
 
                     Spacer(modifier = Modifier.height(ROW_LABEL_TO_TIME))
 
-                    val timeStyle =
-                        MaterialTheme.typography.headlineLarge.copy(
-                            fontWeight = timeFontWeight,
-                            fontFeatureSettings = "tnum"
-                        )
+                    val timeStyle = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = timeFontWeight,
+                        fontFeatureSettings = "tnum"
+                    )
 
-                    val amPmStyle =
-                        MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = timeFontWeight
-                        )
+                    val amPmStyle = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = timeFontWeight
+                    )
 
                     if (is24Hour) {
                         Text(
-                            text = "%02d:%02d".format(
-                                alarm.time.hour,
-                                alarm.time.minute
-                            ),
+                            text = "%02d:%02d".format(alarm.time.hour, alarm.time.minute),
                             style = timeStyle,
                             color = ink,
                             maxLines = 1,
@@ -903,10 +789,7 @@ private fun AlarmRow(
                     } else {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = "%02d:%02d".format(
-                                    hour12,
-                                    alarm.time.minute
-                                ),
+                                text = "%02d:%02d".format(hour12, alarm.time.minute),
                                 style = timeStyle,
                                 color = ink,
                                 maxLines = 1,
@@ -968,14 +851,6 @@ private fun AlarmRow(
             }
         }
     }
-
-    SelectionTick(
-        visible = isSelected,
-        modifier = Modifier
-            .align(Alignment.TopStart)
-            .offset(x = (-4).dp, y = (-6).dp)
-    )
-    }
 }
 
 @Composable
@@ -986,13 +861,7 @@ private fun DayLetters(
     enabled: Boolean,
     scale: Float = 1f
 ) {
-    val text = remember(
-        alarm.days,
-        alarm.isOneShot,
-        order,
-        ink,
-        enabled
-    ) {
+    val text = remember(alarm.days, alarm.isOneShot, order, ink, enabled) {
         buildAnnotatedString {
             order.forEach { day ->
                 val active = !alarm.isOneShot && day in alarm.days
@@ -1000,16 +869,8 @@ private fun DayLetters(
 
                 withStyle(
                     SpanStyle(
-                        fontWeight = if (isBold) {
-                            FontWeight.Bold
-                        } else {
-                            FontWeight.Normal
-                        },
-                        color = if (active) {
-                            ink
-                        } else {
-                            ink.copy(alpha = 0.30f)
-                        },
+                        fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
+                        color = if (active) ink else ink.copy(alpha = 0.30f),
                     )
                 ) {
                     append(day.name.take(1) + " ")
