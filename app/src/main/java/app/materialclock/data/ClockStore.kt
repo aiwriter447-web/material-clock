@@ -47,6 +47,7 @@ class ClockStore(private val context: Context) {
     val stopwatch: Flow<Stopwatch> = context.prefs.data.map { p ->
         p[KEY_STOPWATCH]?.let(::parseStopwatch) ?: Stopwatch()
     }
+
     val presets: Flow<List<TimerPreset>> = context.prefs.data.map { p ->
         p[KEY_PRESETS]?.let(::parsePresets) ?: SEED_PRESETS
     }
@@ -75,7 +76,9 @@ class ClockStore(private val context: Context) {
     }
 
     suspend fun putTimer(t: ClockTimer?) {
-        context.prefs.edit { p -> if (t == null) p.remove(KEY_TIMER) else p[KEY_TIMER] = encodeTimer(t) }
+        context.prefs.edit { p ->
+            if (t == null) p.remove(KEY_TIMER) else p[KEY_TIMER] = encodeTimer(t)
+        }
     }
 
     suspend fun putStopwatch(s: Stopwatch) {
@@ -256,6 +259,7 @@ private fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
                 .apply { a.snoozedUntilMillis?.let { put("snoozed", it) } }
                 .apply { a.groupId?.let { put("group", it) } }
                 .apply { a.pinnedAt?.let { put("pinnedAt", it) } }
+                .apply { a.snoozeMinutes?.let { put("snoozeMinutes", it) } }
         )
     }
 }.toString()
@@ -276,6 +280,7 @@ private fun parseAlarms(s: String): List<Alarm> = runCatching {
             snoozedUntilMillis = o.optLong("snoozed").takeIf { it > 0L },
             groupId = o.optLong("group", -1L).takeIf { it > 0L },
             pinnedAt = o.optLong("pinnedAt", 0L).takeIf { it > 0L },
+            snoozeMinutes = if (o.has("snoozeMinutes")) o.optInt("snoozeMinutes") else null,
         )
     }
 }.getOrDefault(emptyList())
@@ -452,9 +457,13 @@ private fun parsePresets(s: String): List<TimerPreset> = runCatching {
     val arr = JSONArray(s)
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
-        TimerPreset(id = o.getLong("id"), name = o.optString("name", ""), totalSeconds = o.getInt("seconds"))
+        TimerPreset(
+            id = o.getLong("id"),
+            name = o.optString("name", ""),
+            totalSeconds = o.getInt("seconds")
+        )
     }
-}.getOrDefault(SEED_PRESETS)
+}.getOrDefault(emptyList())
 
 private val SEED_PRESETS = listOf(
     TimerPreset(id = 1L, name = "Short Break", totalSeconds = 5 * 60),
@@ -463,7 +472,4 @@ private val SEED_PRESETS = listOf(
     TimerPreset(id = 4L, name = "Nap", totalSeconds = 30 * 60),
     TimerPreset(id = 5L, name = "Workout", totalSeconds = 45 * 60),
     TimerPreset(id = 6L, name = "Deep Work", totalSeconds = 50 * 60),
-    TimerPreset(id = 7L, name = "Study", totalSeconds = 60 * 60),
-    TimerPreset(id = 8L, name = "Sport", totalSeconds = 2 * 60 * 60),
-    TimerPreset(id = 9L, name = "Sleep", totalSeconds = 6 * 60 * 60),
 )
