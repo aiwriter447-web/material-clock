@@ -382,6 +382,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     fun savePreset(preset: TimerPreset) = viewModelScope.launch {
         val current = presets.value
         val next = if (preset.id == 0L) {
+            if (current.size >= MAX_TIMER_PRESETS) return@launch
             current + preset.copy(id = store.nextId())
         } else {
             current.map { if (it.id == preset.id) preset else it }
@@ -391,6 +392,30 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePreset(id: Long) = viewModelScope.launch {
         store.putPresets(presets.value.filterNot { it.id == id })
+    }
+
+    fun movePresetUp(id: Long) = viewModelScope.launch {
+        val current = presets.value.toMutableList()
+        val index = current.indexOfFirst { it.id == id }
+        if (index > 0) {
+            val item = current.removeAt(index)
+            current.add(index - 1, item)
+            store.putPresets(current)
+        }
+    }
+
+    fun movePresetDown(id: Long) = viewModelScope.launch {
+        val current = presets.value.toMutableList()
+        val index = current.indexOfFirst { it.id == id }
+        if (index >= 0 && index < current.lastIndex) {
+            val item = current.removeAt(index)
+            current.add(index + 1, item)
+            store.putPresets(current)
+        }
+    }
+
+    companion object {
+        const val MAX_TIMER_PRESETS = 18
     }
 
     fun pauseOrResumeTimer() = viewModelScope.launch {
