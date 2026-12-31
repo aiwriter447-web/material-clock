@@ -19,6 +19,7 @@ data class Alarm(
     val snoozedUntilMillis: Long? = null,
     val groupId: Long? = null,
     val pinnedAt: Long? = null,
+    val snoozeMinutes: Int? = null,
 ) {
     val isOneShot: Boolean get() = days.isEmpty()
 
