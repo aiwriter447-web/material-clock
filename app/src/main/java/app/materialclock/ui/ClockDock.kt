@@ -1,16 +1,26 @@
 package app.materialclock.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,28 +28,36 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -49,17 +67,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
-// --- 100% UNTOUCHED ICONS (Shape guaranteed) ---
+// --- Shared Navigation Icon Vectors (reused by Settings and Popup Menus) ---
 
-private val AlarmFilledCustom: ImageVector
+val AlarmFilledCustom: ImageVector
     get() {
         if (_alarmFilledCustom != null) return _alarmFilledCustom!!
         _alarmFilledCustom = ImageVector.Builder(
@@ -141,7 +173,7 @@ private val AlarmOutlinedCustom: ImageVector
     }
 private var _alarmOutlinedCustom: ImageVector? = null
 
-private val TimerFilledCustom: ImageVector
+val TimerFilledCustom: ImageVector
     get() {
         if (_timerFilledCustom != null) return _timerFilledCustom!!
         _timerFilledCustom = ImageVector.Builder(
@@ -233,7 +265,7 @@ private val TimerOutlinedCustom: ImageVector
     }
 private var _timerOutlinedCustom: ImageVector? = null
 
-private val WorldFilledCustom: ImageVector
+val WorldFilledCustom: ImageVector
     get() {
         if (_worldFilledCustom != null) return _worldFilledCustom!!
         _worldFilledCustom = ImageVector.Builder(
@@ -326,7 +358,7 @@ private val WorldOutlinedCustom: ImageVector
     }
 private var _worldOutlinedCustom: ImageVector? = null
 
-private val StopwatchFilledCustom: ImageVector
+val StopwatchFilledCustom: ImageVector
     get() {
         if (_stopwatchFilledCustom != null) return _stopwatchFilledCustom!!
         _stopwatchFilledCustom = ImageVector.Builder(
@@ -404,17 +436,14 @@ private val StopwatchOutlinedCustom: ImageVector
     }
 private var _stopwatchOutlinedCustom: ImageVector? = null
 
-// Adaptive surface for Dock Bar; adds thin outline only when selection mode is active
+// 100% solid, opaque surface for Dock Bar, Selection Toolbar, and Time Shift Pill
 @Composable
 fun Modifier.dockFrostedGlass(
     isSelectionMode: Boolean = false,
     hazeState: Any? = null,
     shape: Shape = CircleShape,
 ): Modifier {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
-        alpha = if (isDark) 0.92f else 0.94f
-    )
+    val containerColor = MaterialTheme.colorScheme.primaryContainer
     return this
         .clip(shape)
         .background(containerColor)
@@ -422,7 +451,7 @@ fun Modifier.dockFrostedGlass(
             if (isSelectionMode) {
                 Modifier.border(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                     shape = shape,
                 )
             } else {
@@ -431,16 +460,13 @@ fun Modifier.dockFrostedGlass(
         )
 }
 
-// Adaptive opacity surface for Title Pill without system blur or shadow
+// 100% solid, opaque surface for Title Pill
 @Composable
 fun Modifier.titlePillFrostedGlass(
     hazeState: Any? = null,
     shape: Shape = CircleShape,
 ): Modifier {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
-        alpha = if (isDark) 0.90f else 0.92f
-    )
+    val containerColor = MaterialTheme.colorScheme.primaryContainer
     return this
         .clip(shape)
         .background(containerColor)
@@ -500,7 +526,7 @@ fun ClockDock(
 
         Surface(
             shape = CircleShape,
-            color = Color.Transparent,
+            color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             border = null,
             shadowElevation = 0.dp,
@@ -738,6 +764,304 @@ fun FloatingAddButton(
                     rotationZ = rotation
                 },
         )
+    }
+}
+
+// --- Selection Toolbar (consolidated from SelectionToolbar.kt, 100% solid opaque) ---
+
+data class ToolbarAction(
+    val icon: ImageVector,
+    val label: String,
+    val onClick: () -> Unit,
+    val tint: Color? = null,
+)
+
+@Composable
+fun BottomSelectionBar(
+    visible: Boolean,
+    actions: List<ToolbarAction>,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(spring(dampingRatio = 0.82f, stiffness = 360f)) +
+            slideInVertically(spring(dampingRatio = 0.78f, stiffness = 340f)) { it } +
+            scaleIn(spring(dampingRatio = 0.78f, stiffness = 340f), initialScale = 0.88f),
+        exit = fadeOut(spring(dampingRatio = 0.86f, stiffness = 380f)) +
+            slideOutVertically(spring(dampingRatio = 0.86f, stiffness = 380f)) { it } +
+            scaleOut(spring(dampingRatio = 0.86f, stiffness = 380f), targetScale = 0.88f),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            SelectionToolbar(actions = actions)
+        }
+    }
+}
+
+@Composable
+fun SelectionToolbar(
+    actions: List<ToolbarAction>,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .widthIn(max = 440.dp)
+            .fillMaxWidth()
+            .height(DOCK_HEIGHT)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            actions.forEach { action ->
+                ToolbarButton(action = action, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarButton(
+    action: ToolbarAction,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.86f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "toolbarButtonScale"
+    )
+
+    val colour = action.tint ?: MaterialTheme.colorScheme.onPrimaryContainer
+
+    Column(
+        modifier = modifier
+            .height(56.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = action.onClick
+            )
+            .padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = action.icon,
+            contentDescription = action.label,
+            tint = colour,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = action.label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = colour,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+// --- World Clock Time Shift Slider Pill (consolidated, 100% solid opaque, exact DOCK_HEIGHT) ---
+
+const val MAX_SHIFT_MINUTES = 12 * 60
+private const val VISIBLE_HOURS = 9f
+
+@Composable
+fun TimeShiftSlider(
+    shift: Animatable<Float, AnimationVector1D>,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    val soft = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+    val accent = MaterialTheme.colorScheme.primary
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = soft)
+
+    val labels = remember(measurer, labelStyle) {
+        (-12..12).associateWith { h ->
+            measurer.measure(if (h > 0) "+$h h" else "$h h", labelStyle)
+        }
+    }
+
+    // 100% solid, opaque pill matching the exact height of the DockBar
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(DOCK_HEIGHT),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 14.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clipToBounds()
+            ) {
+                val widthPx = with(density) { maxWidth.toPx() }
+                val pxPerHour = widthPx / VISIBLE_HOURS
+
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(pxPerHour) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    scope.launch {
+                                        val settled = (shift.value / 15f).roundToInt() * 15f
+                                        shift.animateTo(
+                                            settled,
+                                            spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)
+                                        )
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val minutes = -dragAmount / pxPerHour * 60f
+                                    val before = (shift.value / 60f).roundToInt()
+                                    val next = (shift.value + minutes)
+                                        .coerceIn(-MAX_SHIFT_MINUTES.toFloat(), MAX_SHIFT_MINUTES.toFloat())
+                                    scope.launch { shift.snapTo(next) }
+                                    if ((next / 60f).roundToInt() != before) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                            )
+                        }
+                ) {
+                    val centreX = size.width / 2f
+                    val topY = 26.dp.toPx()
+                    val currentHours = shift.value / 60f
+
+                    val first = floor((currentHours - VISIBLE_HOURS / 2f - 1f) * 2f).toInt()
+                    val last = ceil((currentHours + VISIBLE_HOURS / 2f + 1f) * 2f).toInt()
+
+                    for (i in first..last) {
+                        val hours = i / 2f
+                        if (hours < -12f || hours > 12f) continue
+                        val x = centreX + (hours - currentHours) * pxPerHour
+                        val major = i % 2 == 0
+
+                        val edge = (abs(x - centreX) / (size.width / 2f)).coerceIn(0f, 1f)
+                        val fade = 1f - edge * edge * 0.65f
+
+                        val tick = if (major) 14.dp.toPx() else 7.dp.toPx()
+                        drawLine(
+                            color = (if (major) ink else soft).copy(alpha = (if (major) 0.9f else 0.55f) * fade),
+                            start = Offset(x, topY),
+                            end = Offset(x, topY + tick),
+                            strokeWidth = if (major) 2.dp.toPx() else 1.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+
+                        if (major && i != 0) {
+                            labels[i / 2]?.let { layout ->
+                                drawText(
+                                    textLayoutResult = layout,
+                                    topLeft = Offset(x - layout.size.width / 2f, topY + tick + 3.dp.toPx()),
+                                    alpha = fade,
+                                )
+                            }
+                        }
+                    }
+
+                    drawLine(
+                        color = accent,
+                        start = Offset(centreX, topY - 2.dp.toPx()),
+                        end = Offset(centreX, topY + 17.dp.toPx()),
+                        strokeWidth = 2.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                Text(
+                    text = shiftLabel(shift.value.roundToInt()),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = accent,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp),
+                )
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Surface(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch {
+                        shift.animateTo(
+                            0f,
+                            spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)
+                        )
+                    }
+                },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay,
+                        contentDescription = "Reset to now",
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun shiftLabel(minutes: Int): String {
+    if (minutes == 0) return "0"
+    val sign = if (minutes > 0) "+" else "-"
+    val total = abs(minutes)
+    val h = total / 60
+    val m = total % 60
+    return buildString {
+        append(sign)
+        if (h > 0) append("$h h")
+        if (h > 0 && m > 0) append(' ')
+        if (m > 0) append("$m m")
     }
 }
 
