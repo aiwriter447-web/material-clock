@@ -97,63 +97,57 @@ private val JellySpring = spring<Float>(
 )
 
 /**
- * Generates 108 unique, non-repeating shades (36 distinct hues x 3 tonal tiers)
- * using a coprime stride (41 mod 108) so consecutive laps also stay visually distinct.
+ * Generates 55 distinct, visually distinguishable color shades derived from the
+ * currently applied app theme using a coprime stride (17 mod 55) so consecutive laps contrast clearly.
  */
 @Composable
 private fun getLapColors(index: Int): Pair<Color, Color> {
-    val isDark = isSystemInDarkTheme()
+    val scheme = MaterialTheme.colorScheme
+    val anchors = listOf(
+        scheme.primary,
+        scheme.secondary,
+        scheme.tertiary,
+        scheme.primaryContainer,
+        scheme.secondaryContainer,
+        scheme.tertiaryContainer,
+        scheme.surfaceVariant,
+        scheme.inversePrimary,
+        scheme.errorContainer,
+        scheme.surfaceContainerHighest,
+        scheme.outlineVariant,
+    )
     val safeIndex = (index - 1).coerceAtLeast(0)
-    val slot = (safeIndex * 41) % 108
-    val hueBucket = slot % 36
-    val shadeTier = slot / 36
+    val slot = (safeIndex * 17) % 55
+    val anchorIndex = slot % anchors.size
+    val tier = slot / anchors.size // 0..4
 
-    val hue = (hueBucket * 10f) % 360f
+    val base = anchors[anchorIndex]
+    val nextAnchor = anchors[(anchorIndex + 3) % anchors.size]
 
-    val saturation: Float
-    val lightnessBadge: Float
-    val lightnessText: Float
-
-    if (isDark) {
-        when (shadeTier) {
-            0 -> {
-                saturation = 0.78f
-                lightnessBadge = 0.34f
-                lightnessText = 0.96f
-            }
-            1 -> {
-                saturation = 0.72f
-                lightnessBadge = 0.44f
-                lightnessText = 0.98f
-            }
-            else -> {
-                saturation = 0.85f
-                lightnessBadge = 0.26f
-                lightnessText = 0.94f
-            }
-        }
-    } else {
-        when (shadeTier) {
-            0 -> {
-                saturation = 0.76f
-                lightnessBadge = 0.88f
-                lightnessText = 0.18f
-            }
-            1 -> {
-                saturation = 0.84f
-                lightnessBadge = 0.80f
-                lightnessText = 0.14f
-            }
-            else -> {
-                saturation = 0.66f
-                lightnessBadge = 0.92f
-                lightnessText = 0.22f
-            }
-        }
+    val blendFraction = when (tier) {
+        0 -> 0.0f
+        1 -> 0.22f
+        2 -> 0.44f
+        3 -> 0.66f
+        else -> 0.84f
+    }
+    val surfaceMix = when (tier) {
+        0 -> 0.0f
+        1 -> 0.08f
+        2 -> 0.16f
+        3 -> 0.05f
+        else -> 0.24f
     }
 
-    val badgeBg = Color.hsl(hue, saturation, lightnessBadge)
-    val badgeFg = Color.hsl(hue, saturation, lightnessText)
+    val mixed = androidx.compose.ui.graphics.lerp(base, nextAnchor, blendFraction)
+    val badgeBg = androidx.compose.ui.graphics.lerp(mixed, scheme.surfaceContainerHigh, surfaceMix)
+
+    val luminance = 0.2126f * badgeBg.red + 0.7152f * badgeBg.green + 0.0722f * badgeBg.blue
+    val badgeFg = if (luminance > 0.5f) {
+        scheme.onSurface
+    } else {
+        scheme.inverseOnSurface
+    }
 
     return Pair(badgeBg, badgeFg)
 }
